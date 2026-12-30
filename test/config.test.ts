@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { ConfigError, DEFAULT_CONFIG, loadConfig, parseConfig } from "../src/config.js";
+import { createTempRepo } from "./helpers/repo.js";
 
 const tmpDirs: string[] = [];
 async function tmpDir() {
@@ -95,5 +96,20 @@ describe("loadConfig", () => {
     const dir = await tmpDir();
     await writeFile(path.join(dir, ".agentverdict.yml"), "fail_on: [oops\n");
     await expect(loadConfig({ cwd: dir })).rejects.toBeInstanceOf(ConfigError);
+  });
+
+  it("loads config from a git ref when ref is given", async () => {
+    const repo = await createTempRepo();
+    try {
+      await repo.write(".agentverdict.yml", "fail_on: medium\n");
+      await repo.commit("base config");
+      await repo.write(".agentverdict.yml", "fail_on: never\n");
+      await repo.commit("pr config");
+      const loaded = await loadConfig({ cwd: repo.dir, ref: "HEAD~1" });
+      expect(loaded.source).toBe("ref");
+      expect(loaded.config.fail_on).toBe("medium");
+    } finally {
+      await repo.cleanup();
+    }
   });
 });

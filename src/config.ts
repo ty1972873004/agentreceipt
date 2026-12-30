@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
+import { readFileAtRef } from "./git.js";
 import { RULE_IDS, type RuleId } from "./rules/ids.js";
 import type { Severity } from "./types.js";
 
@@ -140,7 +141,13 @@ export function parseConfig(text: string, origin: string): LoadedConfig {
   return { config, warnings, source: "file" };
 }
 
-export async function loadConfig(opts: { cwd: string; configPath?: string }): Promise<LoadedConfig> {
+export async function loadConfig(opts: { cwd: string; configPath?: string; ref?: string }): Promise<LoadedConfig> {
+  if (opts.ref) {
+    const text = await readFileAtRef(opts.cwd, opts.ref, CONFIG_FILE);
+    if (text === null) return { config: structuredClone(DEFAULT_CONFIG), warnings: [], source: "default" };
+    const loaded = parseConfig(text, `${opts.ref}:${CONFIG_FILE}`);
+    return { ...loaded, source: "ref" };
+  }
   const filePath = opts.configPath ? path.resolve(opts.cwd, opts.configPath) : path.join(opts.cwd, CONFIG_FILE);
   let text: string;
   try {
