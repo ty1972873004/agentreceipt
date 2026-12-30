@@ -1,0 +1,36 @@
+{
+  "name": "agentverdict",
+  "version": "0.1.0",
+  "description": "Acceptance receipts for AI coding agents: what changed, did it stay in scope, and what proves it works.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "agentverdict": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "action.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsup",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "commander": "^15.1.0",
+    "picomatch": "^4.0.7",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/picomatch": "^4.0.3",
+    "tsup": "^9.0.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
