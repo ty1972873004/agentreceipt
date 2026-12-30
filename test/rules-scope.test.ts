@@ -27,6 +27,13 @@ describe("assessScope", () => {
     expect(result.outOfScope).toContain("src/billing/charge.ts");
   });
 
+  it("ignores nested paths matched by ignore_paths", () => {
+    const changes = [change("src/auth/login.ts"), change("docs/README.md"), change("sub/Cargo.lock")];
+    const result = assessScope(changes, "update auth login", structuredClone(DEFAULT_CONFIG));
+    expect(result.outOfScope).not.toContain("docs/README.md");
+    expect(result.outOfScope).not.toContain("sub/Cargo.lock");
+  });
+
   it("is not assessed when the task is missing or blank", () => {
     for (const task of [null, "   "]) {
       const result = assessScope([change("src/auth/login.ts")], task, structuredClone(DEFAULT_CONFIG));

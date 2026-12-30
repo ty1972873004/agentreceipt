@@ -22,3 +22,10 @@ describe("action.yml", () => {
     expect(steps[steps.length - 1].env?.GITHUB_TOKEN).toBe("${{ github.token }}");
   });
 });
+
+describe("README", () => {
+  it("documents the pull_request edited trigger for the action example", async () => {
+    const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
+    expect(readme).toContain("types: [opened, synchronize, reopened, edited]");
+  });
+});

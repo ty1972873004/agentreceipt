@@ -95,7 +95,7 @@ describe("collectChanges", () => {
 });
 
 describe("resolveBase", () => {
-  it("resolves main, an explicit ref, and rejects unknown refs", async () => {
+  it("uses the previous commit on a clean local main branch and honors explicit refs", async () => {
     repo = await createTempRepo();
     await repo.write("a.txt", "one\n");
     await repo.commit("first");
@@ -104,15 +104,48 @@ describe("resolveBase", () => {
     await repo.commit("second");
     const second = (await repo.git("rev-parse", "HEAD")).trim();
 
-    expect(await resolveBase(repo.dir)).toBe(second);
+    expect(await resolveBase(repo.dir)).toBe(first);
     expect(await resolveBase(repo.dir, "HEAD~1")).toBe(first);
+    expect(await resolveBase(repo.dir, "HEAD")).toBe(second);
     await expect(resolveBase(repo.dir, "no-such-ref")).rejects.toThrow(/Base ref not found/);
   });
 
-  it("rejects outside a git repository", async () => {
+  it("uses HEAD on local main when the working tree is dirty", async () => {
+    repo = await createTempRepo();
+    await repo.write("a.txt", "one\n");
+    await repo.commit("first");
+    await repo.write("a.txt", "two\n");
+    await repo.commit("second");
+    const second = (await repo.git("rev-parse", "HEAD")).trim();
+    await repo.write("a.txt", "three\n");
+    expect(await resolveBase(repo.dir)).toBe(second);
+  });
+
+  it("uses the merge-base on a feature branch", async () => {
+    repo = await createTempRepo();
+    await repo.write("a.txt", "one\n");
+    await repo.commit("first");
+    await repo.git("switch", "-q", "-c", "feature");
+    await repo.write("b.txt", "two\n");
+    await repo.commit("feature work");
+    const first = (await repo.git("rev-parse", "main")).trim();
+    expect(await resolveBase(repo.dir)).toBe(first);
+  });
+
+  it("returns the empty tree for a repository with no commits", async () => {
+    repo = await createTempRepo();
+    await repo.write("src/new.ts", "export const x = 1;\n");
+    const base = await resolveBase(repo.dir);
+    expect(base).toBe("4b825dc642cb6eb9a060e54bf8d69288fbee4904");
+    const files = await collectChanges(repo.dir, base);
+    expect(files.map((f) => f.path)).toContain("src/new.ts");
+  });
+
+  it("rejects outside a git repository, with or without an explicit base ref", async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "agentverdict-nogit-"));
     try {
       await expect(resolveBase(dir)).rejects.toThrow(/Not a git repository/);
+      await expect(resolveBase(dir, "main")).rejects.toThrow(/Not a git repository/);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

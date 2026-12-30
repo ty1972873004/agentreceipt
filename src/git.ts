@@ -34,19 +34,36 @@ export function runGit(cwd: string, args: string[]): Promise<GitResult> {
   });
 }
 
+export const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
 export async function resolveBase(cwd: string, baseRef?: string): Promise<string> {
+  const inside = await runGit(cwd, ["rev-parse", "--is-inside-work-tree"]);
+  if (inside.exitCode !== 0 || inside.stdout.trim() !== "true") {
+    throw new Error(`Not a git repository: ${cwd}`);
+  }
   if (baseRef) {
     const res = await runGit(cwd, ["rev-parse", "--verify", `${baseRef}^{commit}`]);
     if (res.exitCode !== 0) throw new Error(`Base ref not found: ${baseRef}`);
     return res.stdout.trim();
   }
-  const inside = await runGit(cwd, ["rev-parse", "--is-inside-work-tree"]);
-  if (inside.exitCode !== 0 || inside.stdout.trim() !== "true") {
-    throw new Error(`Not a git repository: ${cwd}`);
-  }
-  for (const candidate of ["origin/main", "origin/master", "main", "master"]) {
+  const headRes = await runGit(cwd, ["rev-parse", "--verify", "HEAD^{commit}"]);
+  if (headRes.exitCode !== 0 || !headRes.stdout.trim()) return EMPTY_TREE;
+  const headSha = headRes.stdout.trim();
+
+  for (const candidate of ["origin/main", "origin/master"]) {
     const res = await runGit(cwd, ["merge-base", "HEAD", candidate]);
     if (res.exitCode === 0 && res.stdout.trim()) return res.stdout.trim();
+  }
+  for (const candidate of ["main", "master"]) {
+    const res = await runGit(cwd, ["merge-base", "HEAD", candidate]);
+    if (res.exitCode !== 0 || !res.stdout.trim()) continue;
+    const base = res.stdout.trim();
+    if (base !== headSha) return base;
+    const status = await runGit(cwd, ["status", "--porcelain"]);
+    if (status.exitCode === 0 && status.stdout.trim() !== "") return headSha;
+    const parent = await runGit(cwd, ["rev-parse", "--verify", "HEAD~1^{commit}"]);
+    if (parent.exitCode === 0 && parent.stdout.trim()) return parent.stdout.trim();
+    return headSha;
   }
   throw new Error("Could not determine base branch; pass --base <ref>");
 }

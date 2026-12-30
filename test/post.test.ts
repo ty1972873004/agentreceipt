@@ -123,6 +123,46 @@ describe("upsertPrComment", () => {
     expect(calls[1].init?.method).toBe("PATCH");
   });
 
+  it("follows pagination when looking for the existing comment", async () => {
+    const calls: Call[] = [];
+    const impl = (async (url: unknown, init?: RequestInit) => {
+      calls.push({ url: String(url), init });
+      if (calls.length === 1) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({
+            link: '<https://api.github.com/repos/o/r/issues/7/comments?per_page=100&page=2>; rel="next"',
+          }),
+          json: async () => [{ id: 1, body: "other comment" }],
+        };
+      }
+      if (calls.length === 2) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: async () => [{ id: 99, body: "x\n<!-- agentverdict -->" }],
+        };
+      }
+      return { ok: true, status: 200, headers: new Headers(), json: async () => ({ id: 99 }) };
+    }) as unknown as typeof fetch;
+    const result = await upsertPrComment({
+      token: "tok",
+      apiUrl: "https://api.github.com",
+      repo: "o/r",
+      prNumber: 7,
+      body: "body",
+      fetchImpl: impl,
+    });
+    expect(result).toBe("updated");
+    expect(calls).toHaveLength(3);
+    expect(calls[0].url).toContain("sort=created");
+    expect(calls[0].url).toContain("direction=desc");
+    expect(calls[1].url).toBe("https://api.github.com/repos/o/r/issues/7/comments?per_page=100&page=2");
+    expect(calls[2].init?.method).toBe("PATCH");
+  });
+
   it("rejects when the GitHub API fails", async () => {
     const { impl } = fakeFetch([{ ok: false, status: 500, json: async () => ({}) }]);
     await expect(

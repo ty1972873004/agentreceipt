@@ -34,6 +34,8 @@ describe("classifyFile", () => {
     ["Dockerfile", "config"],
     ["vite.config.ts", "config"],
     ["tsconfig.json", "config"],
+    ["certs/server.key", "config"],
+    ["certs/server.pem", "config"],
     ["dist/cli.js", "generated"],
     ["coverage/lcov.info", "generated"],
     ["src/app.min.js", "generated"],

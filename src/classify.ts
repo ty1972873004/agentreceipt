@@ -23,7 +23,7 @@ const TEST_SEGMENTS = new Set(["test", "tests", "__tests__", "spec", "specs", "e
 const DOCS_SEGMENTS = new Set(["docs", "doc"]);
 const DOCS_FILES = new Set(["license", "license.md", "changelog.md", "contributing.md"]);
 const CONFIG_SEGMENTS = new Set([".github", ".circleci", "infra", "k8s", "terraform", "deploy"]);
-const CONFIG_EXTS = new Set([".yml", ".yaml", ".toml", ".ini", ".cfg"]);
+const CONFIG_EXTS = new Set([".yml", ".yaml", ".toml", ".ini", ".cfg", ".pem", ".key", ".crt"]);
 const SOURCE_EXTS = new Set([
   ".ts",
   ".tsx",

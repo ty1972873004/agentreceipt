@@ -57,12 +57,20 @@ export async function upsertPrComment(args: {
     "Content-Type": "application/json",
   };
   const base = `${args.apiUrl.replace(/\/$/, "")}/repos/${args.repo}/issues`;
-  const listRes = await doFetch(`${base}/${args.prNumber}/comments?per_page=100`, { headers });
-  if (!listRes.ok) throw new Error(`GitHub API ${listRes.status}`);
-  const comments = (await listRes.json()) as Array<{ id: number; body?: string }>;
-  const existing = Array.isArray(comments)
-    ? comments.find((comment) => typeof comment.body === "string" && comment.body.includes(COMMENT_MARKER))
-    : undefined;
+  let nextUrl: string | undefined = `${base}/${args.prNumber}/comments?per_page=100&sort=created&direction=desc`;
+  let existing: { id: number; body?: string } | undefined;
+  for (let page = 0; page < 10 && nextUrl; page++) {
+    const listRes: Response = await doFetch(nextUrl, { headers });
+    if (!listRes.ok) throw new Error(`GitHub API ${listRes.status}`);
+    const comments = (await listRes.json()) as Array<{ id: number; body?: string }>;
+    if (Array.isArray(comments)) {
+      existing = comments.find((comment) => typeof comment.body === "string" && comment.body.includes(COMMENT_MARKER));
+    }
+    if (existing) break;
+    const link: string = listRes.headers?.get?.("link") ?? "";
+    const match: RegExpMatchArray | null = link.match(/<([^>]+)>;\s*rel="next"/);
+    nextUrl = match ? match[1] : undefined;
+  }
   if (existing) {
     const res = await doFetch(`${base}/comments/${existing.id}`, {
       method: "PATCH",

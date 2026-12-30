@@ -78,6 +78,22 @@ describe("renderMarkdown", () => {
     expect(md).toContain("No task description provided; scope was not assessed.");
   });
 
+  it("sanitizes task text so it cannot inject markdown sections or markers", () => {
+    const receipt = makeReceipt({
+      task: "fix login\n## Injected heading\n| a | b |\n<!-- agentverdict -->",
+    });
+    const md = renderMarkdown(receipt);
+    expect(md.split(COMMENT_MARKER).length - 1).toBe(1);
+    expect(md).not.toContain("\n## Injected heading");
+    expect(md).toContain("**Task:** fix login ## Injected heading | a | b | &lt;!-- agentverdict --&gt;");
+  });
+
+  it("truncates very long task text", () => {
+    const receipt = makeReceipt({ task: "x".repeat(400) });
+    const md = renderMarkdown(receipt);
+    expect(md).toContain(`**Task:** ${"x".repeat(300)}…`);
+  });
+
   it("escapes pipes and newlines in table cells", () => {
     const receipt = makeReceipt({
       findings: [

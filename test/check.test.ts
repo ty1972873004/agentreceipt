@@ -36,6 +36,18 @@ describe("runCheck", () => {
     expect(out.join("")).toMatch(/^<!-- agentverdict -->/);
   });
 
+  it("includes committed changes on a local main branch without a remote", async () => {
+    repo = await createTempRepo();
+    await repo.write("README.md", "hello\n");
+    await repo.commit("base");
+    await repo.write("src/auth/login.ts", "export const login = () => true;\n");
+    await repo.commit("agent work");
+    const { io } = makeIO();
+    const { receipt } = await runCheck({ cwd: repo.dir, noTests: true, task: "update auth login" }, io);
+    expect(receipt.summary.files).toBe(1);
+    expect(receipt.conclusion).toBe("NEEDS REVIEW");
+  });
+
   it("flags source changes without tests as NEEDS REVIEW", async () => {
     repo = await createTempRepo();
     await repo.write("src/app.ts", "export const a = 1;\n");

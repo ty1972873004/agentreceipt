@@ -24,6 +24,25 @@ describe("sensitive.changed rule", () => {
     expect(findings[0].files).toEqual([".github/workflows/ci.yml", ".env.local", "infra/main.tf"]);
   });
 
+  it("reports nested sensitive paths", () => {
+    const changes = [
+      change("certs/server.key", { category: "config" }),
+      change("certs/server.pem", { category: "config" }),
+      change("apps/web/.env", { category: "config" }),
+      change("apps/web/.env.local", { category: "config" }),
+      change("services/api/Dockerfile", { category: "config" }),
+    ];
+    const findings = sensitiveRule.evaluate(ctx(changes));
+    expect(findings).toHaveLength(1);
+    expect(findings[0].files).toEqual([
+      "certs/server.key",
+      "certs/server.pem",
+      "apps/web/.env",
+      "apps/web/.env.local",
+      "services/api/Dockerfile",
+    ]);
+  });
+
   it("ignores ordinary source files", () => {
     expect(sensitiveRule.evaluate(ctx([change("src/app.ts")]))).toEqual([]);
   });
