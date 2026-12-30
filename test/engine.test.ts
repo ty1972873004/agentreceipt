@@ -14,7 +14,9 @@ describe("runRules", () => {
     const changes = Array.from({ length: 11 }, (_, i) =>
       i === 0 ? change(".github/workflows/ci.yml", { category: "config" }) : change(`src/f${i}.ts`),
     );
-    const findings = runRules(ctx(changes));
+    const config = structuredClone(DEFAULT_CONFIG);
+    config.tests.require_test_change = false;
+    const findings = runRules(ctx(changes, config));
     expect(findings.map((f) => f.ruleId)).toEqual(["scope.large-change", "sensitive.changed"]);
     expect(findings.find((f) => f.ruleId === "sensitive.changed")?.severity).toBe("high");
     expect(findings.find((f) => f.ruleId === "scope.large-change")?.severity).toBe("low");
