@@ -105,7 +105,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      - uses: MyTrazen/agentverdict@v1
+      - uses: ty1972873004/agentverdict@v1
 ```
 
 What the Action does:

@@ -3,6 +3,15 @@
   "version": "0.1.0",
   "description": "Acceptance receipts for AI coding agents: what changed, did it stay in scope, and what proves it works.",
   "license": "MIT",
+  "author": "Trazen",
+  "homepage": "https://github.com/ty1972873004/agentverdict#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ty1972873004/agentverdict.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ty1972873004/agentverdict/issues"
+  },
   "type": "module",
   "bin": {
     "agentverdict": "dist/cli.js"
