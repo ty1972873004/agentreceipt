@@ -1,8 +1,9 @@
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Command, CommanderError } from "commander";
 import { runCheck, UserError, type CheckIO } from "./check.js";
 import { ConfigError, type FailOn } from "./config.js";
+import { resolvePostContext, runPost } from "./post.js";
 import { renderJson, renderMarkdown } from "./render.js";
 import { VERSION } from "./version.js";
 
@@ -51,6 +52,29 @@ export async function runCli(
         await writeFile(path.resolve(cwd, opts.out), output.endsWith("\n") ? output : `${output}\n`);
       }
       resultCode = exitCode;
+    });
+
+  program
+    .command("post")
+    .description("Write the receipt to the job summary and post it as a PR comment")
+    .requiredOption("--receipt <path>", "path to the receipt JSON file")
+    .option("--exit-code <n>", "exit code to propagate from the check step", "0")
+    .action(async (opts) => {
+      let event: unknown;
+      const eventPath = process.env.GITHUB_EVENT_PATH;
+      if (eventPath) {
+        try {
+          event = JSON.parse(await readFile(eventPath, "utf8"));
+        } catch {
+          event = undefined;
+        }
+      }
+      const ctx = resolvePostContext(process.env, event);
+      resultCode = await runPost(
+        { ...ctx, receiptPath: opts.receipt, exitCode: Number(opts.exitCode) || 0, cwd },
+        undefined,
+        io,
+      );
     });
 
   try {
