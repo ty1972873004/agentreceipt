@@ -1,0 +1,52 @@
+name: AgentVerdict
+description: Add an acceptance receipt to pull requests created by AI coding agents.
+branding:
+  icon: shield
+  color: green
+inputs:
+  task:
+    description: Task description used for scope checks. Defaults to the PR title and body.
+    required: false
+  run_tests:
+    description: Run the repository test command in CI.
+    required: false
+    default: "false"
+  fail_on:
+    description: Severity threshold that fails the check (high, medium, never).
+    required: false
+  version:
+    description: agentverdict npm version to run.
+    required: false
+    default: latest
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 20
+    - id: check
+      shell: bash
+      env:
+        INPUT_TASK: ${{ inputs.task }}
+        INPUT_RUN_TESTS: ${{ inputs.run_tests }}
+        INPUT_FAIL_ON: ${{ inputs.fail_on }}
+        INPUT_VERSION: ${{ inputs.version }}
+      run: |
+        set -u
+        TASK_FILE="$RUNNER_TEMP/agentverdict-task.txt"
+        TASK="$INPUT_TASK"
+        if [ -z "$TASK" ]; then
+          TASK="$(node -e "const e=require(process.env.GITHUB_EVENT_PATH);const p=e.pull_request||{};process.stdout.write([p.title||'',p.body||''].filter(Boolean).join('\n\n'))")"
+        fi
+        printf '%s' "$TASK" > "$TASK_FILE"
+        ARGS=(check --base "${{ github.event.pull_request.base.sha }}" --config-ref "${{ github.event.pull_request.base.sha }}" --task-file "$TASK_FILE" --out "$RUNNER_TEMP/agentverdict.json" --json)
+        if [ "$INPUT_RUN_TESTS" != "true" ]; then ARGS+=(--no-tests); fi
+        if [ -n "$INPUT_FAIL_ON" ]; then ARGS+=(--fail-on "$INPUT_FAIL_ON"); fi
+        set +e
+        npx --yes "agentverdict@$INPUT_VERSION" "${ARGS[@]}"
+        echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+    - shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        INPUT_VERSION: ${{ inputs.version }}
+      run: npx --yes "agentverdict@$INPUT_VERSION" post --receipt "$RUNNER_TEMP/agentverdict.json" --exit-code "${{ steps.check.outputs.exit_code }}"

@@ -3,7 +3,7 @@
 > 命名说明：设计阶段的工作名是 AgentReceipt；发布前检查发现 npm 上已有相近的 `agent-receipt` 和 `@agent-receipts` 包，因此定名 **AgentVerdict**（包名与命令 `agentverdict`，配置文件 `.agentverdict.yml`）。
 
 日期：2026-12-30
-状态：待确认（确认后才进入计划与实现）
+状态：已确认并实现（2026-12-30，MVP 见 `docs/superpowers/plans/2026-12-30-agentverdict-mvp.md`）
 
 ## 1. 背景与目标
 
@@ -174,7 +174,7 @@ npx agentverdict check --task "给登录接口加上限流"
 
 ```
 agentverdict check [选项]
-  --base <ref>         对比的基准（默认：origin/main 或 main/master 与 HEAD 的 merge-base）
+  --base <ref>         对比的基准（默认：与 origin/main、origin/master 的 merge-base；没有远端基准时与本地 main/master 的 merge-base；如果当前就在 main/master 上：工作区脏则用 HEAD，干净则用 HEAD~1；没有任何提交时用空树）
   --task <text>        任务描述
   --task-file <path>   从文件读取任务描述
   --test-cmd <cmd>     指定测试命令
@@ -198,8 +198,8 @@ fail_on: high              # high | medium | never
 scope:
   max_files: 10
   max_lines: 500
-  ignore_paths: ["README.md", "*.lock"]
-  sensitive_paths: [".github/**", ".env*", "infra/**"]
+  ignore_paths: ["**/README.md", "**/*.lock", "**/package-lock.json", "**/pnpm-lock.yaml", "**/yarn.lock"]
+  sensitive_paths: [".github/**", "**/.github/**", "**/.env*", "infra/**", "**/infra/**", "**/docker*", "**/*.pem", "**/*.key"]
 tests:
   command: null            # 不填则自动探测
   timeout_seconds: 600
@@ -303,3 +303,15 @@ git diff / 工作区 → 变更文件与行数 → 分类 → 规则检查（范
 4. **Action 与测试**（5.6）：Action 默认 `--no-tests`，`run_tests: true` 才执行；本地 CLI 默认运行测试。
 5. **规则配置与结论**（5.3、5.4、5.5）：规则有稳定 id，支持 `enabled` 与 `severity` 覆盖；`fail_on` 同时决定结论和退出码。
 6. **依赖清单范围**（5.3）：MVP 支持 npm、Python、Go、Rust 四类清单的新增条目检测。
+
+## 11. 终审修复记录（2026-12-30）
+
+独立终审（whole-branch review）确认 151 个测试通过、5 条 Review Focus 全部成立，提出 5 条 Important，已在一次修复中全部解决（每条先写失败测试再修）：
+
+1. **嵌套敏感路径**：默认 glob 改为 `**/.env*`、`**/docker*`、`**/*.pem`、`**/*.key`、`**/.github/**`、`**/infra/**`，`ignore_paths` 同样加 `**/` 前缀；`.pem`/`.key`/`.crt` 归类为 `config`。
+2. **本地 main 上的默认基准**：`resolveBase` 在没有远端基准且当前就在 main/master 上时，工作区脏用 `HEAD`、干净用 `HEAD~1`，无提交的仓库用空树，避免把已提交的 agent 改动误报为 0 文件 PASS。
+3. **验收单里的任务文本**：渲染时折叠换行、转义 `<`/`>`、截断到 300 字符，防止 PR 正文向 Markdown 验收单注入标题、表格或评论标记。
+4. **README 的 Action 示例**：补上 `types: [opened, synchronize, reopened, edited]`，与 5.6 的 `edited` 触发要求一致。
+5. **PR 评论分页**：`upsertPrComment` 按创建时间倒序请求并跟随 `Link` 的 `rel="next"`（最多 10 页），避免评论超过 100 条时重复发评论。
+
+Minor 级建议记录在执行 ledger 的 deferred minors 中，不阻塞 0.1.0。
