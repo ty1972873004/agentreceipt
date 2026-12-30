@@ -3,7 +3,7 @@
 > 命名说明：设计阶段的工作名是 AgentReceipt；发布前检查发现 npm 上已有相近的 `agent-receipt` 和 `@agent-receipts` 包，因此定名 **AgentVerdict**（包名与命令 `agentverdict`，配置文件 `.agentverdict.yml`）。
 
 日期：2026-12-30
-状态：待确认（确认后才进入计划与实现）
+状态：已确认并实现（2026-12-30，MVP 见 `docs/superpowers/plans/2026-12-30-agentverdict-mvp.md`）
 
 ## 1. 背景与目标
 
