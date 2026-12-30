@@ -71,7 +71,7 @@ export interface Receipt {
     byCategory: Record<FileCategory, CategorySummary>;
   };
   changes: ReceiptChange[];
-  scope: { assessed: boolean; note?: string };
+  scope: { assessed: boolean; note?: string; anchors?: string[]; outOfScope?: string[] };
   testEvidence: TestEvidence;
   findings: Finding[];
   conclusion: Conclusion;
