@@ -1,9 +1,9 @@
-# AgentVerdict 设计文档
+# AgentReceipt 设计文档
 
-> 命名说明：设计阶段的工作名是 AgentReceipt；发布前检查发现 npm 上已有相近的 `agent-receipt` 和 `@agent-receipts` 包，因此定名 **AgentVerdict**（包名与命令 `agentverdict`，配置文件 `.agentverdict.yml`）。
+> 命名说明：设计阶段的工作名是 AgentReceipt；发布前曾因 npm 上已有相近的 `agent-receipt` 和 `@agent-receipts` 包而定名 AgentVerdict，v0.2 起正式改回 **AgentReceipt**（npm 包名 `agentreceipt` 可用，命令 `agentreceipt`，配置文件 `.agentreceipt.yml`）。
 
 日期：2026-12-30
-状态：已确认并实现（2026-12-30，MVP 见 `docs/superpowers/plans/2026-12-30-agentverdict-mvp.md`）
+状态：已确认并实现（2026-12-30 MVP；2026-12-31 v0.2 正式更名 AgentReceipt，并新增会话成本回执、`verify` 复验、Agent Skill 与 DSH 插件 `dsh-agentreceipt`，见 `docs/superpowers/plans/2026-12-30-agentreceipt-mvp.md`）
 
 ## 1. 背景与目标
 
@@ -23,7 +23,7 @@ AI 编程代理（Claude Code、Codex、Cursor、Capy 等）已经能独立完�
 
 ### 1.3 产品一句话
 
-AgentVerdict 是一个开源的命令行工具和 GitHub Action：在 AI 代理改完代码后，自动生成一张"验收单"——改了什么、是否越界、测试证据、风险标记和结论——本地和 CI 都能用，不绑定任何一家代理。
+AgentReceipt 是一个开源的命令行工具和 GitHub Action：在 AI 代理改完代码后，自动生成一张"验收单"——改了什么、是否越界、测试证据、风险标记和结论——本地和 CI 都能用，不绑定任何一家代理。
 
 ### 1.4 成功标准
 
@@ -35,9 +35,9 @@ AgentVerdict 是一个开源的命令行工具和 GitHub Action：在 AI 代理�
 
 ### 2.1 目标（MVP 必须做到）
 
-- 一条命令在本地生成验收单：`npx agentverdict check`。
+- 一条命令在本地生成验收单：`npx agentreceipt check`。
 - 验收单包含：改动概览（按文件类别分组）、范围检查、测试证据、风险标记、总结论。
-- 支持自定义规则配置文件 `.agentverdict.yml`。
+- 支持自定义规则配置文件 `.agentreceipt.yml`。
 - 输出 Markdown（给人看）和 JSON（给机器看），退出码可被 CI 使用。
 - 提供 GitHub Action：在 PR 上自动运行，把验收单作为 PR 评论发布，并按规则设置检查状态。
 - 不依赖任何 LLM API，核心检查全部本地、确定性完成。
@@ -95,7 +95,7 @@ B 和 C 不是被否定，而是在当前约束下获客成本更高、对发起
 场景一（本地）：开发者在仓库里让 Claude Code 完成一个任务，然后运行：
 
 ```bash
-npx agentverdict check --task "给登录接口加上限流"
+npx agentreceipt check --task "给登录接口加上限流"
 ```
 
 终端打印验收单，最后一行给出结论：`PASS` 或 `NEEDS REVIEW`，并列出原因。
@@ -105,7 +105,7 @@ npx agentverdict check --task "给登录接口加上限流"
 ### 5.2 验收单长什么样
 
 ```markdown
-# AgentVerdict
+# AgentReceipt
 
 **结论：NEEDS REVIEW**（2 项需要人工确认）
 
@@ -150,7 +150,7 @@ npx agentverdict check --task "给登录接口加上限流"
 
 **敏感改动**
 - 改动 CI 工作流、`.env*`、密钥/证书、基础设施目录（默认 `infra/`、`.github/`、`docker*` 等，可配置）→ `high`。
-- 改动 `.agentverdict.yml` 本身 → `high`（CI 中配置以基准分支为准，PR 里的配置改动不会被信任，见 5.6）。
+- 改动 `.agentreceipt.yml` 本身 → `high`（CI 中配置以基准分支为准，PR 里的配置改动不会被信任，见 5.6）。
 - 新增依赖 → `medium`。MVP 识别以下清单里的新增条目：npm（`package.json`）、Python（`pyproject.toml`、`requirements*.txt`）、Go（`go.mod`）、Rust（`Cargo.toml`）；按 diff 新增行做通用解析，不引入完整包管理器。
 - 删除或跳过测试（删除 `*.test.*` / `*.spec.*` 文件、新增 `.skip` / `xit` / `@pytest.mark.skip` 等）→ `high`。
 - 每条规则有稳定 id（如 `scope.out-of-scope`、`deps.new-dependency`、`tests.deleted`），支持在配置里单独关闭或覆盖级别（见 5.5）。
@@ -173,13 +173,13 @@ npx agentverdict check --task "给登录接口加上限流"
 ### 5.4 命令行接口
 
 ```
-agentverdict check [选项]
+agentreceipt check [选项]
   --base <ref>         对比的基准（默认：与 origin/main、origin/master 的 merge-base；没有远端基准时与本地 main/master 的 merge-base；如果当前就在 main/master 上：工作区脏则用 HEAD，干净则用 HEAD~1；没有任何提交时用空树）
   --task <text>        任务描述
   --task-file <path>   从文件读取任务描述
   --test-cmd <cmd>     指定测试命令
   --no-tests           不运行测试
-  --config <path>      配置文件路径（默认 .agentverdict.yml）
+  --config <path>      配置文件路径（默认 .agentreceipt.yml）
   --json               输出 JSON
   --out <path>         把验收单写入文件
   --fail-on <level>    达到该级别时退出码为 1（high | medium | never，默认 high）
@@ -191,7 +191,7 @@ agentverdict check [选项]
 - 不修改仓库内容，只读 git 和文件；测试运行产生的副作用由用户自己的测试命令负责。
 - 错误信息用英文，退出码：0 成功且通过，1 存在需阻断的问题，2 工具自身出错。
 
-### 5.5 配置文件 `.agentverdict.yml`
+### 5.5 配置文件 `.agentreceipt.yml`
 
 ```yaml
 fail_on: high              # high | medium | never
@@ -213,8 +213,8 @@ rules:                     # 按规则 id 单独开关或覆盖级别（high | m
 
 ### 5.6 GitHub Action
 
-- 仓库内提供 `action.yml`，使用 composite action 或 Node action，运行 `agentverdict check --base ${{ github.event.pull_request.base.sha }}`。
-- **配置信任**：Action 从基准分支（base SHA）读取 `.agentverdict.yml`，不读 PR 里的版本；PR 自己改配置会触发 `high` 风险标记。这样 PR 不能靠改配置把自己的问题关掉。本地 CLI 仍读工作区里的配置。
+- 仓库内提供 `action.yml`，使用 composite action 或 Node action，运行 `agentreceipt check --base ${{ github.event.pull_request.base.sha }}`。
+- **配置信任**：Action 从基准分支（base SHA）读取 `.agentreceipt.yml`，不读 PR 里的版本；PR 自己改配置会触发 `high` 风险标记。这样 PR 不能靠改配置把自己的问题关掉。本地 CLI 仍读工作区里的配置。
 - **任务描述**：Action 提供 `task` 输入；不填时默认使用 PR 标题 + 正文。工作流触发事件包含 `opened`、`synchronize`、`reopened`、`edited`，改 PR 描述会重新生成验收单。
 - **评论与状态**：同仓库 PR 用 `GITHUB_TOKEN` 创建或更新一条带标记的评论（重复运行更新同一条，不刷屏），并按 CLI 退出码设置检查成功或失败。
 - **Fork PR**：`pull_request` 触发的 fork PR 只有只读 token，无法发评论或设置状态。此时仍运行检查，把验收单写入 `$GITHUB_STEP_SUMMARY` 和日志，用 job 本身的成功/失败反映结论；README 说明这一限制。
@@ -222,7 +222,7 @@ rules:                     # 按规则 id 单独开关或覆盖级别（high | m
 
 ### 5.7 技术选型（我的决定）
 
-- **语言**：TypeScript + Node 20+，通过 npm 分发（`npx agentverdict`）。理由：目标用户和 CI 环境都有 Node；GitHub Action 原生支持；开发迭代最快。
+- **语言**：TypeScript + Node 20+，通过 npm 分发（`npx agentreceipt`）。理由：目标用户和 CI 环境都有 Node；GitHub Action 原生支持；开发迭代最快。
 - **仓库结构**：单仓库。
   - `src/cli.ts`：命令行入口与参数解析。
   - `src/git.ts`：git 调用与 diff 解析。
@@ -297,7 +297,7 @@ git diff / 工作区 → 变更文件与行数 → 分类 → 规则检查（范
 
 独立审查者提出了 6 个需要澄清的点，没有需要发起人单独拍板的问题，已按以下方式写入正文：
 
-1. **CI 配置信任**（5.6）：Action 只信基准分支的 `.agentverdict.yml`，PR 改配置会被标 `high`。
+1. **CI 配置信任**（5.6）：Action 只信基准分支的 `.agentreceipt.yml`，PR 改配置会被标 `high`。
 2. **Fork PR**（5.6）：只读 token 下不发评论，验收单写进 job summary，用 job 结果反映结论。
 3. **CI 的任务描述**（5.6）：默认取 PR 标题 + 正文，可用 `task` 输入覆盖，`edited` 事件触发重跑。
 4. **Action 与测试**（5.6）：Action 默认 `--no-tests`，`run_tests: true` 才执行；本地 CLI 默认运行测试。

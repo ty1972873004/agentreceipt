@@ -16,13 +16,13 @@ export interface TempRepo {
 }
 
 export async function createTempRepo(): Promise<TempRepo> {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "agentverdict-repo-"));
+  const dir = await mkdtemp(path.join(os.tmpdir(), "agentreceipt-repo-"));
   const git = async (...args: string[]) => {
     const { stdout } = await execFileAsync("git", args, { cwd: dir, windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
     return stdout;
   };
   await git("init", "-q", "-b", "main");
-  await git("config", "user.name", "AgentVerdict Test");
+  await git("config", "user.name", "AgentReceipt Test");
   await git("config", "user.email", "test@example.com");
   await git("config", "core.autocrlf", "false");
   await git("config", "commit.gpgsign", "false");

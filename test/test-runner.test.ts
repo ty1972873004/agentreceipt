@@ -6,7 +6,7 @@ import { detectTestCommand, parseTestCounts, runTests } from "../src/test-runner
 
 const dirs: string[] = [];
 async function tmpDir() {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "agentverdict-tr-"));
+  const dir = await mkdtemp(path.join(os.tmpdir(), "agentreceipt-tr-"));
   dirs.push(dir);
   return dir;
 }

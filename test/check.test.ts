@@ -33,7 +33,7 @@ describe("runCheck", () => {
     expect(exitCode).toBe(0);
     expect(receipt.conclusion).toBe("PASS");
     expect(receipt.summary.files).toBe(0);
-    expect(out.join("")).toMatch(/^<!-- agentverdict -->/);
+    expect(out.join("")).toMatch(/^<!-- agentreceipt -->/);
   });
 
   it("includes committed changes on a local main branch without a remote", async () => {
@@ -128,7 +128,7 @@ describe("runCheck", () => {
     await repo.write("src/auth/login.ts", "export const login = () => true;\n");
     await repo.commit("base");
     await repo.write("src/auth/login.ts", "export const login = () => false;\n");
-    const dir = await mkdtemp(path.join(os.tmpdir(), "agentverdict-task-"));
+    const dir = await mkdtemp(path.join(os.tmpdir(), "agentreceipt-task-"));
     extraDirs.push(dir);
     const taskFile = path.join(dir, "task.txt");
     await writeFile(taskFile, "update auth login\n");
@@ -148,7 +148,7 @@ describe("runCheck", () => {
   });
 
   it("rejects directories that are not git repositories", async () => {
-    const dir = await mkdtemp(path.join(os.tmpdir(), "agentverdict-nogit-"));
+    const dir = await mkdtemp(path.join(os.tmpdir(), "agentreceipt-nogit-"));
     extraDirs.push(dir);
     const { io } = makeIO();
     await expect(runCheck({ cwd: dir, noTests: true }, io)).rejects.toThrow(/Not a git repository/);
@@ -157,9 +157,9 @@ describe("runCheck", () => {
   it("loads config from configRef instead of the working tree", async () => {
     repo = await createTempRepo();
     await repo.write("src/a.test.ts", "it('works', () => {});\n");
-    await repo.write(".agentverdict.yml", "fail_on: never\n");
+    await repo.write(".agentreceipt.yml", "fail_on: never\n");
     await repo.commit("base");
-    await repo.write(".agentverdict.yml", "fail_on: high\n");
+    await repo.write(".agentreceipt.yml", "fail_on: high\n");
     await repo.commit("pr config");
     await repo.remove("src/a.test.ts");
     const { io } = makeIO();

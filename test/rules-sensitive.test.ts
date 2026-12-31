@@ -49,8 +49,8 @@ describe("sensitive.changed rule", () => {
 });
 
 describe("config.changed rule", () => {
-  it("reports changes to .agentverdict.yml", () => {
-    const findings = configRule.evaluate(ctx([change(".agentverdict.yml", { category: "config" })]));
+  it("reports changes to .agentreceipt.yml", () => {
+    const findings = configRule.evaluate(ctx([change(".agentreceipt.yml", { category: "config" })]));
     expect(findings).toHaveLength(1);
     expect(findings[0].title).toBe("Verdict config changed");
   });

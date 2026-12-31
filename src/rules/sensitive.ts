@@ -27,13 +27,13 @@ export const sensitiveRules: Rule[] = [
     id: "config.changed",
     defaultSeverity: "high",
     evaluate(ctx) {
-      const changed = ctx.changes.some((file) => file.path === ".agentverdict.yml");
+      const changed = ctx.changes.some((file) => file.path === ".agentreceipt.yml");
       if (!changed) return [];
       return [
         {
           title: "Verdict config changed",
-          message: "The .agentverdict.yml file was modified; in CI the base branch config is used instead.",
-          files: [".agentverdict.yml"],
+          message: "The .agentreceipt.yml file was modified; in CI the base branch config is used instead.",
+          files: [".agentreceipt.yml"],
         },
       ];
     },

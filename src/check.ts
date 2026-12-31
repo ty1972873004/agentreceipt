@@ -4,8 +4,9 @@ import { loadConfig, type FailOn } from "./config.js";
 import { buildReceipt } from "./engine.js";
 import { collectChanges, headShort, resolveBase } from "./git.js";
 import { renderJson, renderMarkdown } from "./render.js";
+import { findLatestSessionLog, parseSessionFile } from "./session.js";
 import { detectTestCommand, runTests } from "./test-runner.js";
-import type { Receipt, TestEvidence } from "./types.js";
+import type { Receipt, SessionSummary, TestEvidence } from "./types.js";
 import { VERSION } from "./version.js";
 
 export interface CheckOptions {
@@ -19,6 +20,9 @@ export interface CheckOptions {
   configRef?: string;
   failOn?: FailOn;
   json?: boolean;
+  sessionLog?: string;
+  noSession?: boolean;
+  session?: SessionSummary;
 }
 
 export interface CheckIO {
@@ -65,6 +69,20 @@ export async function runCheck(
       : { status: "not-found" };
   }
 
+  let session = opts.session;
+  if (!session && !opts.noSession) {
+    const configured = opts.sessionLog ?? config.session.log ?? undefined;
+    if (configured !== undefined && configured !== null && configured.trim() !== "") {
+      const wanted = configured.trim();
+      const logPath = wanted === "auto" ? await findLatestSessionLog() : path.resolve(opts.cwd, wanted);
+      if (logPath === null) {
+        io.stderr("warning: no session log found; continuing without session cost\n");
+      } else {
+        session = await parseSessionFile(logPath, { pricing: config.session.pricing });
+      }
+    }
+  }
+
   const receipt = buildReceipt({
     base: baseSha,
     head: await headShort(opts.cwd),
@@ -72,6 +90,7 @@ export async function runCheck(
     rawChanges,
     config,
     testEvidence,
+    ...(session ? { session } : {}),
     toolVersion: VERSION,
   });
 

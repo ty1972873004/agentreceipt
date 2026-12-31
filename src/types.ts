@@ -57,6 +57,26 @@ export interface CategorySummary {
   deletions: number;
 }
 
+export interface SessionSummary {
+  source: string;
+  file?: string;
+  sessionId?: string;
+  model?: string;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+  reasoningTokens?: number;
+  totalTokens: number;
+  estimatedCostUsd?: number;
+  costSource?: "authoritative" | "pricing";
+  toolCalls?: number;
+  commands?: string[];
+  durationMs?: number;
+  startedAt?: string;
+  endedAt?: string;
+}
+
 export interface Receipt {
   schemaVersion: 1;
   toolVersion: string;
@@ -73,6 +93,7 @@ export interface Receipt {
   changes: ReceiptChange[];
   scope: { assessed: boolean; note?: string; anchors?: string[]; outOfScope?: string[] };
   testEvidence: TestEvidence;
+  session?: SessionSummary;
   findings: Finding[];
   conclusion: Conclusion;
   reasons: string[];

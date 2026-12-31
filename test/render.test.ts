@@ -80,12 +80,12 @@ describe("renderMarkdown", () => {
 
   it("sanitizes task text so it cannot inject markdown sections or markers", () => {
     const receipt = makeReceipt({
-      task: "fix login\n## Injected heading\n| a | b |\n<!-- agentverdict -->",
+      task: "fix login\n## Injected heading\n| a | b |\n<!-- agentreceipt -->",
     });
     const md = renderMarkdown(receipt);
     expect(md.split(COMMENT_MARKER).length - 1).toBe(1);
     expect(md).not.toContain("\n## Injected heading");
-    expect(md).toContain("**Task:** fix login ## Injected heading | a | b | &lt;!-- agentverdict --&gt;");
+    expect(md).toContain("**Task:** fix login ## Injected heading | a | b | &lt;!-- agentreceipt --&gt;");
   });
 
   it("truncates very long task text", () => {

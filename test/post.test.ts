@@ -9,7 +9,7 @@ import { resolvePostContext, runPost, upsertPrComment } from "../src/post.js";
 
 const dirs: string[] = [];
 async function tmpDir() {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "agentverdict-post-"));
+  const dir = await mkdtemp(path.join(os.tmpdir(), "agentreceipt-post-"));
   dirs.push(dir);
   return dir;
 }
@@ -96,18 +96,18 @@ describe("upsertPrComment", () => {
       apiUrl: "https://api.github.com",
       repo: "o/r",
       prNumber: 7,
-      body: "<!-- agentverdict -->\nhello",
+      body: "<!-- agentreceipt -->\nhello",
       fetchImpl: impl,
     });
     expect(result).toBe("created");
     expect(calls).toHaveLength(2);
     expect(calls[1].init?.method).toBe("POST");
-    expect(JSON.parse(String(calls[1].init?.body)).body).toContain("<!-- agentverdict -->");
+    expect(JSON.parse(String(calls[1].init?.body)).body).toContain("<!-- agentreceipt -->");
   });
 
   it("updates an existing comment with the marker", async () => {
     const { impl, calls } = fakeFetch([
-      { ok: true, json: async () => [{ id: 99, body: "x\n<!-- agentverdict -->" }] },
+      { ok: true, json: async () => [{ id: 99, body: "x\n<!-- agentreceipt -->" }] },
       { ok: true, json: async () => ({ id: 99 }) },
     ]);
     const result = await upsertPrComment({
@@ -115,7 +115,7 @@ describe("upsertPrComment", () => {
       apiUrl: "https://api.github.com",
       repo: "o/r",
       prNumber: 7,
-      body: "<!-- agentverdict -->\nupdated",
+      body: "<!-- agentreceipt -->\nupdated",
       fetchImpl: impl,
     });
     expect(result).toBe("updated");
@@ -142,7 +142,7 @@ describe("upsertPrComment", () => {
           ok: true,
           status: 200,
           headers: new Headers(),
-          json: async () => [{ id: 99, body: "x\n<!-- agentverdict -->" }],
+          json: async () => [{ id: 99, body: "x\n<!-- agentreceipt -->" }],
         };
       }
       return { ok: true, status: 200, headers: new Headers(), json: async () => ({ id: 99 }) };
@@ -189,8 +189,8 @@ describe("runPost", () => {
     const code = await runPost({ receiptPath, exitCode: 1, summaryPath, apiUrl: "https://api.github.com" }, impl, io);
     expect(code).toBe(1);
     const summary = await readFile(summaryPath, "utf8");
-    expect(summary).toContain("<!-- agentverdict -->");
-    expect(summary).toContain("# AgentVerdict");
+    expect(summary).toContain("<!-- agentreceipt -->");
+    expect(summary).toContain("# AgentReceipt");
     expect(out.join("")).toContain("skip");
   });
 
@@ -266,7 +266,7 @@ describe("runPost", () => {
     );
     expect(code).toBe(1);
     expect(err.join("")).toContain("warning");
-    expect(await readFile(summaryPath, "utf8")).toContain("# AgentVerdict");
+    expect(await readFile(summaryPath, "utf8")).toContain("# AgentReceipt");
   });
 });
 

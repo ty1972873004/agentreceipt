@@ -53,7 +53,7 @@ export async function upsertPrComment(args: {
     Authorization: `Bearer ${args.token}`,
     Accept: "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
-    "User-Agent": "agentverdict",
+    "User-Agent": "agentreceipt",
     "Content-Type": "application/json",
   };
   const base = `${args.apiUrl.replace(/\/$/, "")}/repos/${args.repo}/issues`;

@@ -27,11 +27,11 @@ describe("runCli", () => {
   it("prints the version", async () => {
     const { io, out } = makeIO();
     expect(await runCli(["--version"], io)).toBe(0);
-    expect(out.join("")).toContain("0.1.0");
+    expect(out.join("")).toContain("0.2.0");
   });
 
   it("exits 2 outside a git repository", async () => {
-    const dir = await mkdtemp(path.join(os.tmpdir(), "agentverdict-cli-"));
+    const dir = await mkdtemp(path.join(os.tmpdir(), "agentreceipt-cli-"));
     extraDirs.push(dir);
     const { io, err } = makeIO();
     expect(await runCli(["check", "--no-tests"], io, dir)).toBe(2);
@@ -40,7 +40,7 @@ describe("runCli", () => {
 
   it("exits 2 on invalid config", async () => {
     repo = await createTempRepo();
-    await repo.write(".agentverdict.yml", "fail_on: [oops\n");
+    await repo.write(".agentreceipt.yml", "fail_on: [oops\n");
     await repo.commit("base");
     const { io, err } = makeIO();
     expect(await runCli(["check", "--no-tests"], io, repo.dir)).toBe(2);
@@ -60,6 +60,40 @@ describe("runCli", () => {
     expect(parsed.testEvidence.status).toBe("skipped");
     const written = JSON.parse(await readFile(path.join(repo.dir, "receipt.json"), "utf8"));
     expect(written.schemaVersion).toBe(1);
+  });
+
+  it("verifies a saved receipt with the verify command", async () => {
+    repo = await createTempRepo();
+    await repo.write("src/app.ts", "export const a = 1;\n");
+    await repo.commit("base");
+    await repo.write("src/app.ts", "export const a = 2;\n");
+    const { io: checkIO } = makeIO();
+    await runCli(["check", "--no-tests", "--json", "--out", ".agentreceipt/receipt.json"], checkIO, repo.dir);
+    const { io, out } = makeIO();
+    expect(await runCli(["verify", "--receipt", ".agentreceipt/receipt.json", "--no-tests"], io, repo.dir)).toBe(0);
+    expect(out.join("")).toContain("Result: VERIFIED");
+    await repo.write("src/extra.ts", "export const b = 1;\n");
+    const { io: io2 } = makeIO();
+    expect(await runCli(["verify", "--receipt", ".agentreceipt/receipt.json", "--no-tests"], io2, repo.dir)).toBe(1);
+  });
+
+  it("attaches session cost evidence with --session-log", async () => {
+    repo = await createTempRepo();
+    await repo.write("src/app.ts", "export const a = 1;\n");
+    await repo.write("session.jsonl", [
+      JSON.stringify({ type: "assistant", timestamp: "2026-12-31T10:00:00.000Z", message: { id: "m1", model: "demo-model", usage: { input_tokens: 1000, output_tokens: 100 }, content: [] } }),
+    ].join("\n"));
+    await repo.write(".agentreceipt.yml", "session:\n  pricing:\n    demo-model: { input: 1, output: 2 }\n");
+    await repo.commit("base");
+    await repo.write("src/app.ts", "export const a = 2;\n");
+    const { io, out } = makeIO();
+    const code = await runCli(["check", "--no-tests", "--json", "--session-log", "session.jsonl"], io, repo.dir);
+    expect(code).toBe(0);
+    const parsed = JSON.parse(out.join(""));
+    expect(parsed.session.source).toBe("claude-code");
+    expect(parsed.session.model).toBe("demo-model");
+    expect(parsed.session.inputTokens).toBe(1000);
+    expect(parsed.session.estimatedCostUsd).toBeCloseTo(0.0012, 6);
   });
 
   it("returns 1 when medium findings reach --fail-on medium", async () => {

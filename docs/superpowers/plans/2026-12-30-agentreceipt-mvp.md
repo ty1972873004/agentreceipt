@@ -1,18 +1,18 @@
-# AgentVerdict MVP Implementation Plan
+# AgentReceipt MVP Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use $subagent-driven-development or $executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 交付 AgentVerdict 0.1.0：一个开源的 CLI + GitHub Action，在 AI 编程代理改完代码后生成"验收单"（改动分类、范围检查、测试证据、风险标记、结论）。
+**Goal:** 交付 AgentReceipt 0.1.0：一个开源的 CLI + GitHub Action，在 AI 编程代理改完代码后生成"验收单"（改动分类、范围检查、测试证据、风险标记、结论）。
 
 **Architecture:** 单个 TypeScript ESM 包。`git.ts` 采集基准到工作区的变更；`classify.ts` 分类；`rules/*` 是一组无副作用的确定性规则；`engine.ts` 跑规则并计算结论、组装 Receipt；`test-runner.ts` 探测并执行测试命令；`render.ts` 输出 Markdown/JSON；`check.ts`/`post.ts`/`cli.ts` 负责命令与 GitHub 集成；`action.yml` 是调用 CLI 的 composite action。
 
 **Tech Stack:** Node >= 20（本机用便携版 Node 24），TypeScript strict，ESM，tsup（打包为 `dist/cli.js`），vitest，commander，picomatch，yaml。
 
-**Spec:** `docs/superpowers/specs/2026-12-30-agentreceipt-design.md`（产品定名 AgentVerdict，spec 内已更新）
+**Spec:** `docs/superpowers/specs/2026-12-30-agentreceipt-design.md`（产品定名 AgentReceipt，spec 内已更新）
 
 ## Global Constraints
 
-- 包名与命令 `agentverdict`，版本 `0.1.0`，bin 指向 `dist/cli.js`，MIT 协议，配置文件 `.agentverdict.yml`，PR 评论标记 `<!-- agentverdict -->`，JSON `schemaVersion: 1`。
+- 包名与命令 `agentreceipt`，版本 `0.1.0`，bin 指向 `dist/cli.js`，MIT 协议，配置文件 `.agentreceipt.yml`，PR 评论标记 `<!-- agentreceipt -->`，JSON `schemaVersion: 1`。
 - Node >= 20；`"type": "module"`；TypeScript strict；源码内所有相对导入以 `.js` 结尾（NodeNext）。
 - `check` 不做任何网络请求、不调用 LLM、无遥测。
 - 规则 id 与默认级别固定为：`scope.out-of-scope` medium、`scope.large-change` low、`sensitive.changed` high、`config.changed` high、`deps.new-dependency` medium、`tests.deleted` high、`tests.missing` medium、`tests.failed` high、`tests.timeout` medium。
@@ -84,12 +84,12 @@
 `package.json`（依赖版本用 `npm install` 现装，不手写版本号）：
 ```json
 {
-  "name": "agentverdict",
+  "name": "agentreceipt",
   "version": "0.1.0",
   "description": "Acceptance receipts for AI coding agents: what changed, did it stay in scope, and what proves it works.",
   "license": "MIT",
   "type": "module",
-  "bin": { "agentverdict": "dist/cli.js" },
+  "bin": { "agentreceipt": "dist/cli.js" },
   "files": ["dist", "action.yml", "README.md", "LICENSE"],
   "engines": { "node": ">=20" },
   "scripts": {
@@ -265,7 +265,7 @@ import { Command } from "commander";
 import { VERSION } from "./version.js";
 
 const program = new Command();
-program.name("agentverdict").description("Acceptance receipts for AI coding agents").version(VERSION);
+program.name("agentreceipt").description("Acceptance receipts for AI coding agents").version(VERSION);
 program.parse();
 ```
 
@@ -285,7 +285,7 @@ import { VERSION } from "../src/version.js";
 describe("package metadata", () => {
   it("keeps VERSION in sync with package.json", async () => {
     const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
-    expect(pkg.name).toBe("agentverdict");
+    expect(pkg.name).toBe("agentreceipt");
     expect(VERSION).toBe(pkg.version);
   });
 });
@@ -301,7 +301,7 @@ import { ConfigError, DEFAULT_CONFIG, loadConfig, parseConfig } from "../src/con
 
 const tmpDirs: string[] = [];
 async function tmpDir() {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "agentverdict-config-"));
+  const dir = await mkdtemp(path.join(os.tmpdir(), "agentreceipt-config-"));
   tmpDirs.push(dir);
   return dir;
 }
@@ -364,16 +364,16 @@ describe("parseConfig", () => {
 });
 
 describe("loadConfig", () => {
-  it("returns defaults when .agentverdict.yml is missing", async () => {
+  it("returns defaults when .agentreceipt.yml is missing", async () => {
     const dir = await tmpDir();
     const loaded = await loadConfig({ cwd: dir });
     expect(loaded.source).toBe("default");
     expect(loaded.config).toEqual(DEFAULT_CONFIG);
   });
 
-  it("loads .agentverdict.yml from the working directory", async () => {
+  it("loads .agentreceipt.yml from the working directory", async () => {
     const dir = await tmpDir();
-    await writeFile(path.join(dir, ".agentverdict.yml"), "fail_on: never\n");
+    await writeFile(path.join(dir, ".agentreceipt.yml"), "fail_on: never\n");
     const loaded = await loadConfig({ cwd: dir });
     expect(loaded.source).toBe("file");
     expect(loaded.config.fail_on).toBe("never");
@@ -388,7 +388,7 @@ describe("loadConfig", () => {
 
   it("rejects invalid config with ConfigError", async () => {
     const dir = await tmpDir();
-    await writeFile(path.join(dir, ".agentverdict.yml"), "fail_on: [oops\n");
+    await writeFile(path.join(dir, ".agentreceipt.yml"), "fail_on: [oops\n");
     await expect(loadConfig({ cwd: dir })).rejects.toBeInstanceOf(ConfigError);
   });
 });
@@ -439,7 +439,7 @@ export interface LoadedConfig {
 
 export class ConfigError extends Error {}
 
-export const CONFIG_FILE = ".agentverdict.yml";
+export const CONFIG_FILE = ".agentreceipt.yml";
 
 export const DEFAULT_CONFIG: Config = {
   fail_on: "high",
@@ -568,7 +568,7 @@ Expected: 测试全过；typecheck 无错误；`dist/cli.js` 生成且首行是 
 
 ```bash
 git add -A
-git commit -m "scaffold agentverdict with config loader and shared types"
+git commit -m "scaffold agentreceipt with config loader and shared types"
 ```
 
 ---
@@ -718,13 +718,13 @@ export interface TempRepo {
 }
 
 export async function createTempRepo(): Promise<TempRepo> {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "agentverdict-repo-"));
+  const dir = await mkdtemp(path.join(os.tmpdir(), "agentreceipt-repo-"));
   const git = async (...args: string[]) => {
     const { stdout } = await execFileAsync("git", args, { cwd: dir, windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
     return stdout;
   };
   await git("init", "-q", "-b", "main");
-  await git("config", "user.name", "AgentVerdict Test");
+  await git("config", "user.name", "AgentReceipt Test");
   await git("config", "user.email", "test@example.com");
   await git("config", "core.autocrlf", "false");
   await git("config", "commit.gpgsign", "false");
@@ -825,9 +825,9 @@ Expected: FAIL —— `src/git.ts` 不存在。
 it("loads config from a git ref when ref is given", async () => {
   const repo = await createTempRepo();
   try {
-    await repo.write(".agentverdict.yml", "fail_on: medium\n");
+    await repo.write(".agentreceipt.yml", "fail_on: medium\n");
     await repo.commit("base config");
-    await repo.write(".agentverdict.yml", "fail_on: never\n");
+    await repo.write(".agentreceipt.yml", "fail_on: never\n");
     await repo.commit("pr config");
     const loaded = await loadConfig({ cwd: repo.dir, ref: "HEAD~1" });
     expect(loaded.source).toBe("ref");
@@ -886,7 +886,7 @@ git commit -m "collect changes from git with base-ref config loading"
 `test/rules-sensitive.test.ts` 覆盖：
 - `.github/workflows/ci.yml`、`.env.local`、`infra/main.tf` 命中 `sensitive.changed`，`title: "Sensitive files changed"`，`files` 列出全部命中路径。
 - `src/app.ts` 不命中。
-- `.agentverdict.yml` 命中 `config.changed`，`title: "Verdict config changed"`；其他文件不命中。
+- `.agentreceipt.yml` 命中 `config.changed`，`title: "Verdict config changed"`；其他文件不命中。
 
 `test/engine.test.ts` 覆盖：
 - `runRules` 按规则顺序返回 finding，并带上 `ruleId` 与默认 `severity`。
@@ -950,7 +950,7 @@ export interface Rule {
 
 `isMatch(filePath, globs)` 用 `picomatch.isMatch(filePath, glob, { dot: true, nocase: true })`。
 - `sensitive.changed` / high：命中 `config.scope.sensitive_paths` 的文件非空 → `[{ title: "Sensitive files changed", message: \`Changes touch sensitive paths: ${files.join(", ")}\`, files }]`。
-- `config.changed` / high：`changes.filter(c => c.path === ".agentverdict.yml")` 非空 → `[{ title: "Verdict config changed", message: "The .agentverdict.yml file was modified; in CI the base branch config is used instead.", files: [".agentverdict.yml"] }]`。
+- `config.changed` / high：`changes.filter(c => c.path === ".agentreceipt.yml")` 非空 → `[{ title: "Verdict config changed", message: "The .agentreceipt.yml file was modified; in CI the base branch config is used instead.", files: [".agentreceipt.yml"] }]`。
 
 - [ ] **Step 6: 实现 `src/rules/index.ts` 与 `src/engine.ts`**
 
@@ -1178,7 +1178,7 @@ git commit -m "detect and run repository test commands with timeout"
 - Produces:
   - `BuildReceiptInput { base: string; head: string; task: string | null; rawChanges: RawChangedFile[]; config: Config; testEvidence: TestEvidence; toolVersion: string; now?: Date }`
   - `buildReceipt(input: BuildReceiptInput): Receipt`
-  - `COMMENT_MARKER = "<!-- agentverdict -->"`
+  - `COMMENT_MARKER = "<!-- agentreceipt -->"`
   - `renderMarkdown(receipt: Receipt): string`
   - `renderJson(receipt: Receipt): string`
 
@@ -1196,7 +1196,7 @@ git commit -m "detect and run repository test commands with timeout"
 - 配置 `fail_on: "medium"` 且有 medium finding → `FAIL`。
 
 `test/render.test.ts` 覆盖：
-- `renderMarkdown` 输出以 `<!-- agentverdict -->` 开头；包含 `**Conclusion: NEEDS REVIEW**`、`## What changed`、`## Scope`、`## Test evidence`、`## Findings`、`## Conclusion basis`。
+- `renderMarkdown` 输出以 `<!-- agentreceipt -->` 开头；包含 `**Conclusion: NEEDS REVIEW**`、`## What changed`、`## Scope`、`## Test evidence`、`## Findings`、`## Conclusion basis`。
 - 包含改动文件路径、规则 id、finding 标题、测试状态（如 `- Status: skipped`）。
 - 无 finding 时包含 `No findings.`；`scope.assessed === false` 时 Scope 段显示 `Not assessed` 和 `note`。
 - 表格单元格里的 `|` 被转义为 `\|`，换行替换为空格。
@@ -1275,12 +1275,12 @@ export function buildReceipt(input: BuildReceiptInput): Receipt {
 `renderMarkdown` 模板（`CATEGORY_LABELS`：source→Source、test→Tests、docs→Docs、config→Config、deps→Dependencies、generated→Generated、other→Other；文件数 `1 file` / `N files`）：
 
 ```markdown
-<!-- agentverdict -->
-# AgentVerdict
+<!-- agentreceipt -->
+# AgentReceipt
 
 **Conclusion: <PASS | NEEDS REVIEW | FAIL>**
 
-_Generated by agentverdict <toolVersion> at <generatedAt>_
+_Generated by agentreceipt <toolVersion> at <generatedAt>_
 
 **Task:** <task 或 "(none)">
 
@@ -1360,7 +1360,7 @@ git commit -m "build receipts and render markdown/json"
 - [ ] **Step 1: 写失败测试 `test/check.test.ts`**
 
 用 `createTempRepo()`，覆盖：
-1. 无变更：`runCheck({ cwd, noTests: true }, io)` → `exitCode: 0`、`receipt.conclusion === "PASS"`、`summary.files === 0`，stdout 以 `<!-- agentverdict -->` 开头。
+1. 无变更：`runCheck({ cwd, noTests: true }, io)` → `exitCode: 0`、`receipt.conclusion === "PASS"`、`summary.files === 0`，stdout 以 `<!-- agentreceipt -->` 开头。
 2. 源码改动无测试：base 提交 `src/app.ts`，改一行后运行（`noTests: true`）→ `conclusion: "NEEDS REVIEW"`、`exitCode: 0`、findings 含 `tests.missing`。
 3. 越界 + 新依赖：base 提交 `src/auth/login.ts`、`src/billing/charge.ts`、`package.json`；修改三者（`package.json` 新增依赖）；`task: "add rate limit to auth login"`，`noTests: true` → findings 含 `scope.out-of-scope` 与 `deps.new-dependency`；再传 `failOn: "medium"` → `conclusion: "FAIL"`、`exitCode: 1`。
 4. `testCmd` 失败命令（`node -e "process.exit(1)"`）→ findings 含 `tests.failed`、`conclusion: "FAIL"`、`exitCode: 1`。
@@ -1370,14 +1370,14 @@ git commit -m "build receipts and render markdown/json"
 8. `taskFile`：临时目录外写任务文件，读取后 `receipt.task` 与之匹配。
 9. 不存在的 base：`base: "no-such-ref"` → reject，错误信息含 `Base ref not found`。
 10. 非 git 目录：reject，错误信息含 `Not a git repository`。
-11. 配置文件来自 `configRef`：base 分支 `.agentverdict.yml` 设 `fail_on: never`，工作区版本设 `fail_on: high`，有 high finding 时用 `configRef: "HEAD"` 跑 → 结论不是 FAIL。
+11. 配置文件来自 `configRef`：base 分支 `.agentreceipt.yml` 设 `fail_on: never`，工作区版本设 `fail_on: high`，有 high finding 时用 `configRef: "HEAD"` 跑 → 结论不是 FAIL。
 
 - [ ] **Step 2: 写失败测试 `test/cli.test.ts`**
 
 覆盖：
 1. `runCli(["--version"], io)` → 返回 0，stdout 含 `0.1.0`。
 2. 非 git 目录里 `runCli(["check", "--no-tests"], io, dir)` → 返回 2，stderr 含 `Not a git repository`。
-3. 无效配置（`.agentverdict.yml` 写 `fail_on: [oops`）→ 返回 2，stderr 含 `Invalid config`。
+3. 无效配置（`.agentreceipt.yml` 写 `fail_on: [oops`）→ 返回 2，stderr 含 `Invalid config`。
 4. 正常仓库 `runCli(["check", "--no-tests", "--json", "--out", "receipt.json"], io, repo.dir)` → 返回 0，stdout 是合法 JSON，`repo.dir/receipt.json` 存在且可解析。
 5. `--fail-on medium` 在有 medium finding 的仓库 → 返回 1。
 6. `--no-tests` 时 `receipt.testEvidence.status === "skipped"`（通过 `--json` 输出断言）。
@@ -1410,7 +1410,7 @@ export async function runCli(
   cwd: string = process.cwd(),
 ): Promise<number>
 ```
-- 每次调用新建 `new Command()`；`program.exitOverride()`；`program.configureOutput({ writeOut: (s) => io.stdout(s), writeErr: (s) => io.stderr(s) })`；`.name("agentverdict").description(...).version(VERSION)`。
+- 每次调用新建 `new Command()`；`program.exitOverride()`；`program.configureOutput({ writeOut: (s) => io.stdout(s), writeErr: (s) => io.stderr(s) })`；`.name("agentreceipt").description(...).version(VERSION)`。
 - `check` 子命令选项：`--base <ref>`、`--task <text>`、`--task-file <path>`、`--test-cmd <cmd>`、`--no-tests`、`--config <path>`、`--config-ref <ref>`、`--json`、`--out <path>`、`--fail-on <level>`。action：调用 `runCheck`，`noTests: opts.tests === false`；若 `--out` 则 `writeFile(path.resolve(cwd, out), output)`（与 stdout 相同内容）；返回 `exitCode`。
 - `post` 子命令在 Task 9 添加。
 - 捕获异常：`ConfigError`、`UserError`、`resolveBase` 抛出的普通 `Error`（错误信息以 `Base ref not found`、`Not a git repository`、`Could not determine base branch` 开头）→ `io.stderr(\`error: ${message}\n\`)`，返回 2；`CommanderError` 且 `exitCode === 0`（`--help`/`--version`）→ 返回 0；其他 `CommanderError` → 返回 2；其他未预期错误 → 打印 `error: ${message}` 并返回 2。
@@ -1462,8 +1462,8 @@ git commit -m "add check command and full cli"
 
 覆盖：
 1. `resolvePostContext`：env 有 `GITHUB_TOKEN`、`GITHUB_REPOSITORY=o/r`、`GITHUB_EVENT_NAME=pull_request`、`GITHUB_STEP_SUMMARY=/tmp/s`，event 为 `{ pull_request: { number: 7, head: { repo: { full_name: "fork/r" } } } }` → 返回对应字段，`apiUrl` 默认 `https://api.github.com`；env 有 `GITHUB_API_URL` 时使用它。
-2. `upsertPrComment` 创建：fake fetch 第一次返回 `{ ok: true, json: async () => [] }`，第二次返回 `{ ok: true, json: async () => ({ id: 1 }) }`；断言返回 `"created"`，第二次调用为 POST 且 body JSON 的 `body` 含 `<!-- agentverdict -->`。
-3. `upsertPrComment` 更新：第一次返回 `[{ id: 99, body: "x\n<!-- agentverdict -->" }]` → 返回 `"updated"`，第二次调用 URL 以 `/issues/comments/99` 结尾且 method 为 PATCH。
+2. `upsertPrComment` 创建：fake fetch 第一次返回 `{ ok: true, json: async () => [] }`，第二次返回 `{ ok: true, json: async () => ({ id: 1 }) }`；断言返回 `"created"`，第二次调用为 POST 且 body JSON 的 `body` 含 `<!-- agentreceipt -->`。
+3. `upsertPrComment` 更新：第一次返回 `[{ id: 99, body: "x\n<!-- agentreceipt -->" }]` → 返回 `"updated"`，第二次调用 URL 以 `/issues/comments/99` 结尾且 method 为 PATCH。
 4. `upsertPrComment` API 返回 `ok: false` → reject，错误信息含状态码。
 5. `runPost` 写 step summary：传 `summaryPath` 指向临时文件，返回 `exitCode`（如 1），文件内容含渲染后的 Markdown。
 6. `runPost` fork PR：`headRepo !== repo` → 不调用 fetch，返回 `exitCode`，stdout 提示跳过评论。
@@ -1490,7 +1490,7 @@ Expected: FAIL。
 
 要点：
 - `resolvePostContext(env, event)`：`token = env.GITHUB_TOKEN || undefined`；`repo = env.GITHUB_REPOSITORY || undefined`；`eventName = env.GITHUB_EVENT_NAME || undefined`；`apiUrl = env.GITHUB_API_URL || "https://api.github.com"`；`summaryPath = env.GITHUB_STEP_SUMMARY || undefined`；`prNumber = (event as any)?.pull_request?.number`；`headRepo = (event as any)?.pull_request?.head?.repo?.full_name`。
-- `upsertPrComment`：headers：`Authorization: Bearer <token>`、`Accept: application/vnd.github+json`、`X-GitHub-Api-Version: 2022-11-28`、`User-Agent: agentverdict`、`Content-Type: application/json`。GET `${apiUrl}/repos/${repo}/issues/${prNumber}/comments?per_page=100`；非 ok 抛 `Error(\`GitHub API ${res.status}\`)`；在返回数组中找 `body` 含 `COMMENT_MARKER` 的评论；找到 → PATCH `${apiUrl}/repos/${repo}/issues/comments/${id}`；否则 POST `${apiUrl}/repos/${repo}/issues/${prNumber}/comments`；检查响应 ok，非 ok 抛同样错误；返回 `"updated"` / `"created"`。
+- `upsertPrComment`：headers：`Authorization: Bearer <token>`、`Accept: application/vnd.github+json`、`X-GitHub-Api-Version: 2022-11-28`、`User-Agent: agentreceipt`、`Content-Type: application/json`。GET `${apiUrl}/repos/${repo}/issues/${prNumber}/comments?per_page=100`；非 ok 抛 `Error(\`GitHub API ${res.status}\`)`；在返回数组中找 `body` 含 `COMMENT_MARKER` 的评论；找到 → PATCH `${apiUrl}/repos/${repo}/issues/comments/${id}`；否则 POST `${apiUrl}/repos/${repo}/issues/${prNumber}/comments`；检查响应 ok，非 ok 抛同样错误；返回 `"updated"` / `"created"`。
 - `runPost`：读 `path.resolve(opts.cwd ?? process.cwd(), opts.receiptPath)` 解析为 `Receipt`（失败抛 `UserError(\`Cannot read receipt: ...\`)`）；`body = renderMarkdown(receipt)`；`summaryPath` 存在 → `appendFile(summaryPath, body + "\n")`；判断 `canComment = token && repo && prNumber && eventName === "pull_request" && (!headRepo || headRepo === repo)`；可评论 → try `upsertPrComment`，成功 stdout `posted receipt to ${repo}#${prNumber} (${action})\n`，失败 stderr `warning: could not post PR comment: ${message}\n`；`eventName === "pull_request" && headRepo && repo && headRepo !== repo` → stdout `fork PR: skipping PR comment; receipt written to job summary only\n`；返回 `opts.exitCode ?? 0`。
 
 - [ ] **Step 5: 在 `src/cli.ts` 添加 `post` 子命令**
@@ -1503,7 +1503,7 @@ Expected: FAIL。
 - [ ] **Step 6: 写 `action.yml`**
 
 ```yaml
-name: AgentVerdict
+name: AgentReceipt
 description: Add an acceptance receipt to pull requests created by AI coding agents.
 branding:
   icon: shield
@@ -1520,7 +1520,7 @@ inputs:
     description: Severity threshold that fails the check (high, medium, never).
     required: false
   version:
-    description: agentverdict npm version to run.
+    description: agentreceipt npm version to run.
     required: false
     default: latest
 runs:
@@ -1538,23 +1538,23 @@ runs:
         INPUT_VERSION: ${{ inputs.version }}
       run: |
         set -u
-        TASK_FILE="$RUNNER_TEMP/agentverdict-task.txt"
+        TASK_FILE="$RUNNER_TEMP/agentreceipt-task.txt"
         TASK="$INPUT_TASK"
         if [ -z "$TASK" ]; then
           TASK="$(node -e "const e=require(process.env.GITHUB_EVENT_PATH);const p=e.pull_request||{};process.stdout.write([p.title||'',p.body||''].filter(Boolean).join('\n\n'))")"
         fi
         printf '%s' "$TASK" > "$TASK_FILE"
-        ARGS=(check --base "${{ github.event.pull_request.base.sha }}" --config-ref "${{ github.event.pull_request.base.sha }}" --task-file "$TASK_FILE" --out "$RUNNER_TEMP/agentverdict.json" --json)
+        ARGS=(check --base "${{ github.event.pull_request.base.sha }}" --config-ref "${{ github.event.pull_request.base.sha }}" --task-file "$TASK_FILE" --out "$RUNNER_TEMP/agentreceipt.json" --json)
         if [ "$INPUT_RUN_TESTS" != "true" ]; then ARGS+=(--no-tests); fi
         if [ -n "$INPUT_FAIL_ON" ]; then ARGS+=(--fail-on "$INPUT_FAIL_ON"); fi
         set +e
-        npx --yes "agentverdict@$INPUT_VERSION" "${ARGS[@]}"
+        npx --yes "agentreceipt@$INPUT_VERSION" "${ARGS[@]}"
         echo "exit_code=$?" >> "$GITHUB_OUTPUT"
     - shell: bash
       env:
         GITHUB_TOKEN: ${{ github.token }}
         INPUT_VERSION: ${{ inputs.version }}
-      run: npx --yes "agentverdict@$INPUT_VERSION" post --receipt "$RUNNER_TEMP/agentverdict.json" --exit-code "${{ steps.check.outputs.exit_code }}"
+      run: npx --yes "agentreceipt@$INPUT_VERSION" post --receipt "$RUNNER_TEMP/agentreceipt.json" --exit-code "${{ steps.check.outputs.exit_code }}"
 ```
 
 - [ ] **Step 7: 运行测试、类型检查、构建**
@@ -1586,10 +1586,10 @@ git commit -m "add post command and github action"
 ```bash
 export PATH="$HOME/.capy/work/tools/node-v24.24.0-win-x64:$PATH"
 npm run build
-DEMO="$HOME/.capy/work/agentverdict-demo"
+DEMO="$HOME/.capy/work/agentreceipt-demo"
 rm -rf "$DEMO" && mkdir -p "$DEMO" && cd "$DEMO"
 git init -q -b main
-git config user.name "AgentVerdict Demo"
+git config user.name "AgentReceipt Demo"
 git config user.email "demo@example.com"
 git config core.autocrlf false
 mkdir -p src/auth src/billing
@@ -1601,7 +1601,7 @@ printf 'export function login() {\n  return false;\n}\n' > src/auth/login.ts
 printf 'export function charge() {\n  return 1;\n}\n' > src/billing/charge.ts
 printf '{\n  "name": "demo",\n  "version": "1.0.0",\n  "scripts": { "test": "node -e \\"console.log(\\x272 passed\\x27)\\"" },\n  "dependencies": { "zod": "^3.0.0", "picomatch": "^4.0.0" }\n}\n' > package.json
 printf 'import { login } from "./login";\nif (login() !== false) throw new Error("bad");\nconsole.log("2 passed");\n' > src/auth/login.test.ts
-node "<repo>/dist/cli.js" check --task "add rate limit to auth login" --out "$HOME/.capy/work/agentverdict-demo-receipt.md"
+node "<repo>/dist/cli.js" check --task "add rate limit to auth login" --out "$HOME/.capy/work/agentreceipt-demo-receipt.md"
 ```
 （把 `<repo>` 换成本工作区绝对路径；预期输出结论 `NEEDS REVIEW`，包含 `scope.out-of-scope`、`deps.new-dependency`，测试证据为 passed，退出码 0。）
 
@@ -1609,11 +1609,11 @@ node "<repo>/dist/cli.js" check --task "add rate limit to auth login" --out "$HO
 
 必须包含：
 - 标题与一句话定位；"Why" 段（三个问题：改了什么、是否越界、测试证据）。
-- Quick start：`npx agentverdict check --task "..."`、`npx agentverdict check --help`。
+- Quick start：`npx agentreceipt check --task "..."`、`npx agentreceipt check --help`。
 - 示例验收单（直接粘贴 Step 1 的真实输出）。
 - GitHub Action 用法示例：
 ```yaml
-name: AgentVerdict
+name: AgentReceipt
 on: [pull_request]
 permissions:
   pull-requests: write
@@ -1624,11 +1624,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      - uses: MyTrazen/agentverdict@v1
+      - uses: MyTrazen/agentreceipt@v1
 ```
 （说明 fork PR 只写 job summary、不发评论；`run_tests: true` 才跑测试；配置以 base 分支为准。）
 - 规则表：9 条规则 id、默认级别、检查内容。
-- 配置参考：`.agentverdict.yml` 示例（与 spec 5.5 一致）与字段说明。
+- 配置参考：`.agentreceipt.yml` 示例（与 spec 5.5 一致）与字段说明。
 - CLI 选项表（check 的全部选项与 post）。
 - 限制（启发式规则、非 LLM、scope 需要任务里出现路径/模块名、最多分析 300 个文件、不解析 agent 会话日志）。
 - Development：`npm install`、`npm test`、`npm run typecheck`、`npm run build`。
@@ -1648,7 +1648,7 @@ npm pack --dry-run
 Expected：全部测试通过；typecheck 无错；build 成功；版本 `0.1.0`；`npm pack --dry-run` 列表包含 `dist/cli.js`、`action.yml`、`README.md`、`LICENSE`、`package.json`，不包含 `test/`、`docs/`、`node_modules/`。
 再在真实仓库自检一次（对第一个提交到工作区）：
 ```bash
-node dist/cli.js check --base "$(git rev-list --max-parents=0 HEAD)" --no-tests --out "$HOME/.capy/work/agentverdict-self-receipt.md"
+node dist/cli.js check --base "$(git rev-list --max-parents=0 HEAD)" --no-tests --out "$HOME/.capy/work/agentreceipt-self-receipt.md"
 ```
 Expected：正常生成验收单且退出码 0 或 1（有 `tests.deleted` 之外的 finding 也可接受），不崩溃。
 
@@ -1663,7 +1663,7 @@ git commit -m "add readme with real receipt example"
 
 ## Self-Review 记录
 
-- **Spec coverage**：产品形态（5.1–5.2）→ Task 7/8；检查项（5.3）→ Task 4/5；CLI（5.4）→ Task 8；配置（5.5）→ Task 1；Action（5.6）→ Task 9；技术选型（5.7）→ Task 1/2–9；数据流（5.8）→ Task 8；免费/付费边界与验证门槛（第 6、7 节）→ 非 MVP 代码范围，README 不承诺付费功能；风险（第 8 节）→ 规则可配置、`--no-tests`、超时、验证门槛已写入设计与计划；留给实现者的决定（第 9 节）→ 依赖数量保持 3 个运行时依赖，名字定为 `agentverdict`。
+- **Spec coverage**：产品形态（5.1–5.2）→ Task 7/8；检查项（5.3）→ Task 4/5；CLI（5.4）→ Task 8；配置（5.5）→ Task 1；Action（5.6）→ Task 9；技术选型（5.7）→ Task 1/2–9；数据流（5.8）→ Task 8；免费/付费边界与验证门槛（第 6、7 节）→ 非 MVP 代码范围，README 不承诺付费功能；风险（第 8 节）→ 规则可配置、`--no-tests`、超时、验证门槛已写入设计与计划；留给实现者的决定（第 9 节）→ 依赖数量保持 3 个运行时依赖，名字定为 `agentreceipt`。
 - **Step scan**：每个测试步骤给出测试名与断言，每个实现步骤给出签名与关键规则；无 TBD。
 - **Type consistency**：`RawChangedFile`（含 diff/before/after）→ `ChangedFile`（加 category）→ `ReceiptChange`（去掉 diff/before/after）；`RuleContext`、`Rule`、`Finding` 在 Task 4 定义、Task 5/7 复用；`runCheck` 返回 `{ exitCode, receipt }` 在 Task 8 测试与 CLI 中使用。
 - **Review Focus**：5 条均有对应测试（Task 3/8、Task 3/8、Task 3、Task 1/8、Task 6）。

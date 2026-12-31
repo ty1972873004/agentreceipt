@@ -156,6 +156,12 @@ function plusDiff(text: string): string {
   return lines.map((line) => `+${line}`).join("\n");
 }
 
+const INTERNAL_DIRS = [".agentreceipt/", ".agentverdict/"];
+
+function isInternalReceiptPath(filePath: string): boolean {
+  return INTERNAL_DIRS.some((dir) => filePath.startsWith(dir));
+}
+
 export async function collectChanges(cwd: string, baseSha: string): Promise<RawChangedFile[]> {
   const [nameStatusRes, numstatRes, untrackedRes] = await Promise.all([
     runGit(cwd, ["diff", "--name-status", "-z", "-M", baseSha]),
@@ -185,7 +191,9 @@ export async function collectChanges(cwd: string, baseSha: string): Promise<RawC
     entries.set(filePath, { path: filePath, status: "added", additions, deletions: 0, binary, untracked: true });
   }
 
-  const sorted = [...entries.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const sorted = [...entries.values()]
+    .filter((entry) => !isInternalReceiptPath(entry.path))
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const detailed = sorted.slice(0, MAX_DETAILED_FILES);
 
   const results: RawChangedFile[] = [];

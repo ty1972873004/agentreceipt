@@ -142,7 +142,7 @@ describe("resolveBase", () => {
   });
 
   it("rejects outside a git repository, with or without an explicit base ref", async () => {
-    const dir = await mkdtemp(path.join(os.tmpdir(), "agentverdict-nogit-"));
+    const dir = await mkdtemp(path.join(os.tmpdir(), "agentreceipt-nogit-"));
     try {
       await expect(resolveBase(dir)).rejects.toThrow(/Not a git repository/);
       await expect(resolveBase(dir, "main")).rejects.toThrow(/Not a git repository/);
@@ -169,7 +169,7 @@ describe("headShort", () => {
     await repo.commit("first");
     expect(await headShort(repo.dir)).toMatch(/^[0-9a-f]{4,}$/);
 
-    const dir = await mkdtemp(path.join(os.tmpdir(), "agentverdict-nogit-"));
+    const dir = await mkdtemp(path.join(os.tmpdir(), "agentreceipt-nogit-"));
     try {
       expect(await headShort(dir)).toBe("working-tree");
     } finally {

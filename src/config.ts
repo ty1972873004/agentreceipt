@@ -12,6 +12,13 @@ export interface RuleOverride {
   severity?: Severity;
 }
 
+export interface ModelPricing {
+  input: number;
+  output: number;
+  cache_read?: number;
+  cache_write?: number;
+}
+
 export interface Config {
   fail_on: FailOn;
   scope: {
@@ -25,6 +32,10 @@ export interface Config {
     timeout_seconds: number;
     require_test_change: boolean;
   };
+  session: {
+    log: string | null;
+    pricing: Record<string, ModelPricing>;
+  };
   rules: Partial<Record<RuleId, RuleOverride>>;
 }
 
@@ -36,7 +47,7 @@ export interface LoadedConfig {
 
 export class ConfigError extends Error {}
 
-export const CONFIG_FILE = ".agentverdict.yml";
+export const CONFIG_FILE = ".agentreceipt.yml";
 
 export const DEFAULT_CONFIG: Config = {
   fail_on: "high",
@@ -56,6 +67,7 @@ export const DEFAULT_CONFIG: Config = {
     ],
   },
   tests: { command: null, timeout_seconds: 600, require_test_change: true },
+  session: { log: null, pricing: {} },
   rules: {},
 };
 
@@ -123,6 +135,34 @@ export function parseConfig(text: string, origin: string): LoadedConfig {
     if (tests.require_test_change !== undefined) {
       if (typeof tests.require_test_change !== "boolean") fail(origin, "tests.require_test_change must be a boolean");
       config.tests.require_test_change = tests.require_test_change;
+    }
+  }
+
+  if (raw.session !== undefined) {
+    if (!isPlainObject(raw.session)) fail(origin, "session must be a mapping");
+    const session = raw.session;
+    if (session.log !== undefined) {
+      if (session.log !== null && typeof session.log !== "string") fail(origin, "session.log must be a string or null");
+      config.session.log = session.log as string | null;
+    }
+    if (session.pricing !== undefined) {
+      if (!isPlainObject(session.pricing)) fail(origin, "session.pricing must be a mapping");
+      for (const [model, value] of Object.entries(session.pricing)) {
+        if (!isPlainObject(value)) fail(origin, `session.pricing.${model} must be a mapping`);
+        for (const field of ["input", "output", "cache_read", "cache_write"] as const) {
+          const amount = value[field];
+          if (amount === undefined && (field === "cache_read" || field === "cache_write")) continue;
+          if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0) {
+            fail(origin, `session.pricing.${model}.${field} must be a non-negative number`);
+          }
+        }
+        config.session.pricing[model] = {
+          input: value.input as number,
+          output: value.output as number,
+          ...(value.cache_read !== undefined ? { cache_read: value.cache_read as number } : {}),
+          ...(value.cache_write !== undefined ? { cache_write: value.cache_write as number } : {}),
+        };
+      }
     }
   }
 

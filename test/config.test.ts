@@ -7,7 +7,7 @@ import { createTempRepo } from "./helpers/repo.js";
 
 const tmpDirs: string[] = [];
 async function tmpDir() {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "agentverdict-config-"));
+  const dir = await mkdtemp(path.join(os.tmpdir(), "agentreceipt-config-"));
   tmpDirs.push(dir);
   return dir;
 }
@@ -70,16 +70,16 @@ describe("parseConfig", () => {
 });
 
 describe("loadConfig", () => {
-  it("returns defaults when .agentverdict.yml is missing", async () => {
+  it("returns defaults when .agentreceipt.yml is missing", async () => {
     const dir = await tmpDir();
     const loaded = await loadConfig({ cwd: dir });
     expect(loaded.source).toBe("default");
     expect(loaded.config).toEqual(DEFAULT_CONFIG);
   });
 
-  it("loads .agentverdict.yml from the working directory", async () => {
+  it("loads .agentreceipt.yml from the working directory", async () => {
     const dir = await tmpDir();
-    await writeFile(path.join(dir, ".agentverdict.yml"), "fail_on: never\n");
+    await writeFile(path.join(dir, ".agentreceipt.yml"), "fail_on: never\n");
     const loaded = await loadConfig({ cwd: dir });
     expect(loaded.source).toBe("file");
     expect(loaded.config.fail_on).toBe("never");
@@ -94,16 +94,16 @@ describe("loadConfig", () => {
 
   it("rejects invalid config with ConfigError", async () => {
     const dir = await tmpDir();
-    await writeFile(path.join(dir, ".agentverdict.yml"), "fail_on: [oops\n");
+    await writeFile(path.join(dir, ".agentreceipt.yml"), "fail_on: [oops\n");
     await expect(loadConfig({ cwd: dir })).rejects.toBeInstanceOf(ConfigError);
   });
 
   it("loads config from a git ref when ref is given", async () => {
     const repo = await createTempRepo();
     try {
-      await repo.write(".agentverdict.yml", "fail_on: medium\n");
+      await repo.write(".agentreceipt.yml", "fail_on: medium\n");
       await repo.commit("base config");
-      await repo.write(".agentverdict.yml", "fail_on: never\n");
+      await repo.write(".agentreceipt.yml", "fail_on: never\n");
       await repo.commit("pr config");
       const loaded = await loadConfig({ cwd: repo.dir, ref: "HEAD~1" });
       expect(loaded.source).toBe("ref");

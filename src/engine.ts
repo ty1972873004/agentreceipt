@@ -10,6 +10,7 @@ import type {
   Finding,
   RawChangedFile,
   Receipt,
+  SessionSummary,
   Severity,
   TestEvidence,
 } from "./types.js";
@@ -54,6 +55,7 @@ export interface BuildReceiptInput {
   rawChanges: RawChangedFile[];
   config: Config;
   testEvidence: TestEvidence;
+  session?: SessionSummary;
   toolVersion: string;
   now?: Date;
 }
@@ -101,6 +103,7 @@ export function buildReceipt(input: BuildReceiptInput): Receipt {
       ? { assessed: true, anchors: assessment.anchors, outOfScope: assessment.outOfScope }
       : { assessed: false, ...(assessment.note ? { note: assessment.note } : {}) },
     testEvidence: input.testEvidence,
+    ...(input.session ? { session: input.session } : {}),
     findings,
     conclusion,
     reasons,

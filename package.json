@@ -1,24 +1,25 @@
 {
-  "name": "agentverdict",
-  "version": "0.1.0",
-  "description": "Acceptance receipts for AI coding agents: what changed, did it stay in scope, and what proves it works.",
+  "name": "agentreceipt",
+  "version": "0.2.0",
+  "description": "Acceptance receipts for AI coding agents: what changed, did it stay in scope, what proves it works, and what it cost.",
   "license": "MIT",
   "author": "Trazen",
-  "homepage": "https://github.com/ty1972873004/agentverdict#readme",
+  "homepage": "https://github.com/ty1972873004/agentreceipt#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ty1972873004/agentverdict.git"
+    "url": "git+https://github.com/ty1972873004/agentreceipt.git"
   },
   "bugs": {
-    "url": "https://github.com/ty1972873004/agentverdict/issues"
+    "url": "https://github.com/ty1972873004/agentreceipt/issues"
   },
   "type": "module",
   "bin": {
-    "agentverdict": "dist/cli.js"
+    "agentreceipt": "dist/cli.js"
   },
   "files": [
     "dist",
     "action.yml",
+    "skills",
     "README.md",
     "LICENSE"
   ],
@@ -41,5 +42,21 @@
     "tsup": "^9.0.0",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
+  },
+  "keywords": [
+    "ai-agents",
+    "coding-agents",
+    "claude-code",
+    "codex",
+    "deepseek-harness",
+    "acceptance-receipts",
+    "code-review",
+    "ci",
+    "verification"
+  ],
+  "main": "./dist/index.js",
+  "exports": {
+    ".": "./dist/index.js",
+    "./package.json": "./package.json"
   }
 }
