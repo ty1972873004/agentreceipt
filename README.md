@@ -4,7 +4,7 @@
 
 AI coding agents can finish a whole task in minutes. Reviewing their work still takes real effort: a clean-looking diff can quietly touch unrelated files, delete a test, add a dependency, or never run the tests it claims to have verified. AgentReceipt runs after the agent and produces a deterministic, tamper-evident receipt you can read in ten seconds — in your terminal, as a shareable card, as a PR comment + GitHub Check, or from inside an agent over MCP.
 
-![AgentReceipt card](docs/receipt-card.png)
+![AgentReceipt card](https://raw.githubusercontent.com/ty1972873004/agentreceipt/main/docs/receipt-card.png)
 
 - **What changed** — files grouped by source, tests, docs, config, dependencies, generated output.
 - **Did it stay in scope** — changed files that the task description never mentioned.
