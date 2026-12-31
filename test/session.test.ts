@@ -7,6 +7,7 @@ import { renderMarkdown } from "../src/render.js";
 import {
   estimateCost,
   findLatestSessionLog,
+  listSessionLogs,
   parseSessionFile,
   parseSessionText,
   resolvePricing,
@@ -192,6 +193,70 @@ describe("parseSessionFile and discovery", () => {
     await utimes(dshFile, new Date(1700000100000), new Date(1700000100000));
     const found = await findLatestSessionLog(home);
     expect(found).toBe(dshFile);
+  });
+});
+
+describe("Codex session logs", () => {
+  const CODEX_LOG = [
+    JSON.stringify({ timestamp: "2026-12-31T09:00:00.000Z", type: "session_meta", payload: { id: "codex-sess-1", cwd: "/tmp/repo" } }),
+    JSON.stringify({ timestamp: "2026-12-31T09:00:01.000Z", type: "turn_context", payload: { model: "gpt-5-codex" } }),
+    JSON.stringify({
+      timestamp: "2026-12-31T09:00:10.000Z",
+      type: "event_msg",
+      payload: {
+        type: "token_count",
+        info: {
+          total_token_usage: { input_tokens: 500, cached_input_tokens: 100, output_tokens: 200, reasoning_output_tokens: 50, total_tokens: 850 },
+        },
+      },
+    }),
+    JSON.stringify({
+      timestamp: "2026-12-31T09:00:11.000Z",
+      type: "response_item",
+      payload: { type: "function_call", name: "shell", arguments: JSON.stringify({ command: ["bash", "-lc", "npm test"] }), call_id: "c1" },
+    }),
+    JSON.stringify({
+      timestamp: "2026-12-31T09:00:15.000Z",
+      type: "event_msg",
+      payload: { type: "token_count", info: { total_token_usage: { input_tokens: 700, cached_input_tokens: 150, output_tokens: 250, reasoning_output_tokens: 60, total_tokens: 1160 } } },
+    }),
+  ].join("\n");
+
+  it("parses Codex rollout logs with cumulative usage, model and shell calls", () => {
+    const summary = parseSessionText(CODEX_LOG, { pricing: { "gpt-5-codex": { input: 1, output: 2, cache_read: 0.1 } } });
+    expect(summary.source).toBe("codex");
+    expect(summary.sessionId).toBe("codex-sess-1");
+    expect(summary.model).toBe("gpt-5-codex");
+    expect(summary.inputTokens).toBe(700);
+    expect(summary.outputTokens).toBe(250);
+    expect(summary.cacheReadTokens).toBe(150);
+    expect(summary.reasoningTokens).toBe(60);
+    expect(summary.totalTokens).toBe(1100);
+    expect(summary.toolCalls).toBe(1);
+    expect(summary.commands).toEqual(["bash -lc npm test"]);
+    expect(summary.startedAt).toBe("2026-12-31T09:00:00.000Z");
+    expect(summary.endedAt).toBe("2026-12-31T09:00:15.000Z");
+    expect(summary.estimatedCostUsd).toBeCloseTo((700 * 1 + 250 * 2 + 150 * 0.1) / 1_000_000, 6);
+  });
+
+  it("lists session logs across Claude Code, DSH and Codex", async () => {
+    const home = await mkdtemp(path.join(os.tmpdir(), "agentreceipt-home-"));
+    extraDirs.push(home);
+    const claudeDir = path.join(home, ".claude", "projects", "-tmp-repo");
+    const codexDir = path.join(home, ".codex", "sessions", "2026", "12", "31");
+    const dshDir = path.join(home, ".dsh", "sessions", "ws", "session-1");
+    await mkdir(claudeDir, { recursive: true });
+    await mkdir(codexDir, { recursive: true });
+    await mkdir(dshDir, { recursive: true });
+    const claudeFile = path.join(claudeDir, "a.jsonl");
+    const codexFile = path.join(codexDir, "rollout-1.jsonl");
+    const dshFile = path.join(dshDir, "session.v4.jsonl.zstd");
+    await writeFile(claudeFile, CLAUDE_LOG);
+    await writeFile(codexFile, CODEX_LOG);
+    await writeFile(dshFile, Buffer.from("dummy"));
+    const logs = await listSessionLogs(home);
+    expect(logs.map((entry) => entry.source).sort()).toEqual(["claude-code", "codex", "dsh"]);
+    expect(await findLatestSessionLog(home)).toBe(logs[0].file);
   });
 });
 

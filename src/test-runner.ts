@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import type { TestEvidence } from "./types.js";
@@ -28,6 +29,13 @@ export async function detectTestCommand(cwd: string): Promise<string | null> {
     }
   } catch {
     // no usable package.json
+  }
+
+  if (await exists(path.join(cwd, "go.mod"))) return "go test ./...";
+  if (await exists(path.join(cwd, "Cargo.toml"))) return "cargo test";
+  if (await exists(path.join(cwd, "pom.xml"))) return "mvn test";
+  if ((await exists(path.join(cwd, "build.gradle"))) || (await exists(path.join(cwd, "build.gradle.kts")))) {
+    return (await exists(path.join(cwd, "gradlew"))) ? "./gradlew test" : "gradle test";
   }
 
   let hasPytest = await exists(path.join(cwd, "pytest.ini"));
@@ -96,6 +104,13 @@ export function runTests(opts: { cwd: string; command: string | null; timeoutMs:
         .filter(Boolean);
       return lines.length > 0 ? lines[lines.length - 1].slice(0, 200) : undefined;
     };
+    const outputEvidence = () => {
+      if (output === "") return {};
+      const hash = createHash("sha256").update(output).digest("hex");
+      const trimmed = output.replace(/\r\n/g, "\n").trimEnd();
+      const tail = trimmed.length > 2000 ? trimmed.slice(trimmed.length - 2000) : trimmed;
+      return { outputHash: `sha256:${hash}`, outputTail: tail };
+    };
 
     const timer = setTimeout(() => {
       timedOut = true;
@@ -109,7 +124,7 @@ export function runTests(opts: { cwd: string; command: string | null; timeoutMs:
         }
       }
       fallbackTimer = setTimeout(() => {
-        finish({ status: "timeout", command, durationMs: Date.now() - startedAt, summary: summarize() });
+        finish({ status: "timeout", command, durationMs: Date.now() - startedAt, summary: summarize(), ...outputEvidence() });
       }, 1500);
     }, opts.timeoutMs);
 
@@ -135,7 +150,7 @@ export function runTests(opts: { cwd: string; command: string | null; timeoutMs:
       clearTimeout(timer);
       const durationMs = Date.now() - startedAt;
       if (timedOut) {
-        finish({ status: "timeout", command, durationMs, summary: summarize() });
+        finish({ status: "timeout", command, durationMs, summary: summarize(), ...outputEvidence() });
         return;
       }
       const counts = parseTestCounts(output);
@@ -146,6 +161,7 @@ export function runTests(opts: { cwd: string; command: string | null; timeoutMs:
         durationMs,
         ...counts,
         summary: summarize(),
+        ...outputEvidence(),
       });
     });
   });

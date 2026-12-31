@@ -3,6 +3,7 @@ import path from "node:path";
 import { UserError, type CheckIO } from "./check.js";
 import { loadConfig, type FailOn } from "./config.js";
 import { buildReceipt } from "./engine.js";
+import { verifyReceiptIntegrity } from "./integrity.js";
 import { collectChanges, headShort, resolveBase } from "./git.js";
 import { renderJson } from "./render.js";
 import { detectTestCommand, runTests } from "./test-runner.js";
@@ -135,6 +136,8 @@ export async function runVerify(
     throw new UserError(`Cannot read receipt: ${(err as Error).message}`);
   }
 
+  const integrity = verifyReceiptIntegrity(receipt);
+
   const loaded = await loadConfig({ cwd: opts.cwd, configPath: opts.configPath });
   for (const warning of loaded.warnings) io.stderr(`warning: ${warning}\n`);
   const config = opts.failOn ? { ...loaded.config, fail_on: opts.failOn } : loaded.config;
@@ -202,6 +205,13 @@ export async function runVerify(
 
   const checks: VerifyCheck[] = [
     {
+      name: "Integrity",
+      ok: integrity.ok,
+      expected: integrity.expected,
+      actual: integrity.actual,
+      ...(integrity.detail ? { detail: integrity.detail } : {}),
+    },
+    {
       name: "Changes",
       ok: filesOk,
       expected: `${receipt.changes.length} files`,
@@ -229,7 +239,7 @@ export async function runVerify(
     },
   ];
 
-  const result: VerifyReport["result"] = testFailed ? "FAILED" : checks.every((check) => check.ok) ? "VERIFIED" : "DRIFTED";
+  const result: VerifyReport["result"] = !integrity.ok || testFailed ? "FAILED" : checks.every((check) => check.ok) ? "VERIFIED" : "DRIFTED";
   const report: VerifyReport = {
     schemaVersion: 1,
     toolVersion: VERSION,

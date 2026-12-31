@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AgentReceipt — NEEDS REVIEW</title>
+<style>
+  :root {
+    --bg: #070b14; --panel: #0d1424; --panel-2: #111a2e; --line: rgba(148,163,184,0.16);
+    --text: #e8eef8; --muted: #98a6bc; --faint: #6b7a92; --teal: #2dd4bf; --violet: #a78bfa;
+    --green: #34d399; --amber: #fbbf24; --red: #f87171; --blue: #60a5fa;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 16px; background: radial-gradient(1200px 500px at 50% -10%, #13203c 0%, var(--bg) 60%); color: var(--text); font-family: var(--sans); line-height: 1.55; }
+  .card { max-width: 860px; margin: 0 auto; background: linear-gradient(180deg, rgba(17,26,46,0.96), rgba(10,16,29,0.96)); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; box-shadow: 0 24px 70px rgba(0,0,0,0.45); }
+  .card-head { padding: 26px 28px 22px; border-bottom: 1px solid var(--line); display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+  .brand { font-family: var(--mono); font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--teal); }
+  h1 { margin: 6px 0 0; font-size: 26px; line-height: 1.25; letter-spacing: -0.02em; }
+  .task { margin: 10px 0 0; color: var(--muted); font-size: 14px; max-width: 56em; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; font-family: var(--mono); font-weight: 700; font-size: 13px; letter-spacing: 0.04em; white-space: nowrap; }
+  .pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 12px currentColor; }
+  .pill.pass { color: var(--green); background: rgba(52,211,153,0.12); border: 1px solid rgba(52,211,153,0.35); }
+  .pill.review { color: var(--amber); background: rgba(251,191,36,0.12); border: 1px solid rgba(251,191,36,0.35); }
+  .pill.fail { color: var(--red); background: rgba(248,113,113,0.12); border: 1px solid rgba(248,113,113,0.35); }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+  .stat { padding: 18px 22px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+  .stat:last-child { border-right: 0; }
+  .stat-label { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--faint); }
+  .stat-value { font-family: var(--mono); font-size: 22px; font-weight: 700; color: var(--text); }
+  .stat-sub { font-size: 12px; color: var(--muted); }
+  .block { padding: 22px 28px; border-bottom: 1px solid var(--line); }
+  .block:last-of-type { border-bottom: 0; }
+  h2 { margin: 0 0 12px; font-size: 12px; font-family: var(--mono); text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--faint); font-weight: 500; padding: 0 10px 8px 0; border-bottom: 1px solid var(--line); }
+  td { padding: 9px 10px 9px 0; border-bottom: 1px solid rgba(148,163,184,0.08); vertical-align: top; }
+  td.path { font-family: var(--mono); font-size: 12.5px; color: #cbd5e1; word-break: break-all; }
+  td.num { font-family: var(--mono); text-align: right; white-space: nowrap; }
+  .add { color: var(--green); } .del { color: var(--red); } .muted { color: var(--muted); }
+  .empty { text-align: center; color: var(--faint); padding: 16px 0; }
+  .cat { font-family: var(--mono); font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(148,163,184,0.12); color: var(--muted); white-space: nowrap; }
+  .cat-source { color: var(--blue); background: rgba(96,165,250,0.12); }
+  .cat-test { color: var(--green); background: rgba(52,211,153,0.12); }
+  .cat-deps { color: var(--violet); background: rgba(167,139,250,0.12); }
+  .cat-config { color: var(--amber); background: rgba(251,191,36,0.12); }
+  .kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 22px; }
+  .kv > div { display: flex; flex-direction: column; gap: 3px; font-size: 13.5px; }
+  .kv > div.wide { grid-column: 1 / -1; }
+  .kv span { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--faint); }
+  .kv strong { font-weight: 500; color: #dbe5f3; word-break: break-word; }
+  code { font-family: var(--mono); font-size: 12px; color: #cbd5e1; background: rgba(148,163,184,0.1); padding: 1px 6px; border-radius: 5px; }
+  .scope { font-size: 13.5px; color: #dbe5f3; }
+  .findings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .findings li { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; background: rgba(7,11,20,0.5); border: 1px solid var(--line); border-radius: 12px; }
+  .sev { font-family: var(--mono); font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; padding: 3px 8px; border-radius: 6px; flex-shrink: 0; }
+  .sev-high { color: var(--red); background: rgba(248,113,113,0.14); }
+  .sev-medium { color: var(--amber); background: rgba(251,191,36,0.14); }
+  .sev-low { color: var(--blue); background: rgba(96,165,250,0.14); }
+  .sev-info { color: var(--muted); background: rgba(148,163,184,0.14); }
+  .finding-title { font-size: 13.5px; font-weight: 600; }
+  .finding-rule { font-family: var(--mono); font-size: 11px; color: var(--faint); }
+  .finding-msg { margin-top: 4px; font-size: 12.5px; color: var(--muted); word-break: break-word; }
+  .no-findings { margin: 0; font-size: 13.5px; color: var(--green); }
+  .tail { margin-top: 12px; }
+  .tail summary { cursor: pointer; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  .tail pre { margin: 10px 0 0; padding: 12px; background: #070b14; border: 1px solid var(--line); border-radius: 10px; overflow: auto; font-family: var(--mono); font-size: 11.5px; color: #cbd5e1; max-height: 260px; }
+  .card-foot { padding: 16px 28px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-family: var(--mono); font-size: 11.5px; color: var(--faint); }
+  @media (max-width: 640px) {
+    body { padding: 16px 10px; }
+    .card-head, .block, .card-foot { padding-left: 18px; padding-right: 18px; }
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stat:nth-child(2) { border-right: 0; }
+    .stat:nth-child(-n + 2) { border-bottom: 1px solid var(--line); }
+    .kv { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+</head>
+<body>
+<main class="card">
+  <header class="card-head">
+    <div>
+      <div class="brand">AgentReceipt</div>
+      <h1>Review before accepting.</h1>
+      <p class="task"><strong>Task:</strong> add rate limit to auth login</p>
+    </div>
+    <span class="pill review">NEEDS REVIEW</span>
+  </header>
+
+  <section class="stats" aria-label="Summary">
+    <div class="stat"><span class="stat-label">Files</span><span class="stat-value">4</span><span class="stat-sub">+6 / -3</span></div>
+    <div class="stat"><span class="stat-label">Tests</span><span class="stat-value">passed</span><span class="stat-sub">npm test</span></div>
+    <div class="stat"><span class="stat-label">Findings</span><span class="stat-value">3</span><span class="stat-sub">0 high · 3 medium</span></div>
+    <div class="stat">
+        <span class="stat-label">Cost</span>
+        <span class="stat-value">$1.36</span>
+        <span class="stat-sub">agent-reported</span>
+      </div>
+  </section>
+
+  <section class="block">
+    <h2>What changed</h2>
+    <table>
+      <thead><tr><th>File</th><th>Category</th><th>Status</th><th style="text-align:right">+</th><th style="text-align:right">-</th></tr></thead>
+      <tbody><tr>
+        <td class="path">package.json</td>
+        <td><span class="cat cat-deps">deps</span></td>
+        <td class="muted">modified</td>
+        <td class="num add">+1</td>
+        <td class="num del">-1</td>
+      </tr><tr>
+        <td class="path">src/auth/login.test.ts</td>
+        <td><span class="cat cat-test">test</span></td>
+        <td class="muted">added</td>
+        <td class="num add">+3</td>
+        <td class="num del">-0</td>
+      </tr><tr>
+        <td class="path">src/auth/login.ts</td>
+        <td><span class="cat cat-source">source</span></td>
+        <td class="muted">modified</td>
+        <td class="num add">+1</td>
+        <td class="num del">-1</td>
+      </tr><tr>
+        <td class="path">src/billing/charge.ts</td>
+        <td><span class="cat cat-source">source</span></td>
+        <td class="muted">modified</td>
+        <td class="num add">+1</td>
+        <td class="num del">-1</td>
+      </tr></tbody>
+    </table>
+  </section>
+
+  <section class="block">
+    <h2>Scope</h2>
+    <p class="scope">Out of scope: package.json, src/billing/charge.ts</p>
+  </section>
+
+  <section class="block">
+    <h2>Test evidence</h2>
+    <div class="kv">
+      <div class="wide"><span>Evidence</span><strong>status <strong>passed</strong> · <code>npm test</code> · exit 0 · 128ms · 2 passed</strong></div>
+      <div class="wide"><span>Summary</span><strong>2 passed</strong></div>
+      <div class="wide"><span>Output hash</span><strong><code>sha256:6206d9132321716ad6a85ee32b0961bb9ba7b78b0ed6b24e164991b025317757</code></strong></div>
+    </div>
+    <details class="tail"><summary>Test output tail</summary><pre>
+&gt; demo@1.0.0 test
+&gt; node -e &quot;console.log(&#39;2 passed&#39;)&quot;
+
+2 passed</pre></details>
+  </section>
+
+  <section class="block">
+        <h2>Session &amp; cost</h2>
+        <div class="kv">
+          <div><span>Source</span><strong>claude-code · claude-sonnet-4-5</strong></div>
+          <div><span>Tokens</span><strong>59,254 in / 20,402 out / 1,113,088 cache</strong></div>
+          <div><span>Tool calls</span><strong>1</strong></div>
+          <div><span>Duration</span><strong>5s</strong></div>
+          <div class="wide"><span>Commands run</span><strong><code>npm test</code></strong></div>
+        </div>
+      </section>
+
+  <section class="block">
+    <h2>Findings</h2>
+    <ul class="findings"><li>
+        <span class="sev sev-medium">medium</span>
+        <div class="finding-body">
+          <div class="finding-title">Out-of-scope changes</div>
+          <div class="finding-rule">scope.out-of-scope</div>
+          <div class="finding-msg">Files not mentioned in the task: package.json, src/billing/charge.ts</div>
+        </div>
+      </li><li>
+        <span class="sev sev-medium">medium</span>
+        <div class="finding-body">
+          <div class="finding-title">New dependencies added</div>
+          <div class="finding-rule">deps.new-dependency</div>
+          <div class="finding-msg">package.json: zod</div>
+        </div>
+      </li><li>
+        <span class="sev sev-medium">medium</span>
+        <div class="finding-body">
+          <div class="finding-title">Source changes without tests</div>
+          <div class="finding-rule">tests.missing</div>
+          <div class="finding-msg">No related test changes for: src/billing/charge.ts</div>
+        </div>
+      </li></ul>
+  </section>
+
+  <section class="block">
+    <h2>Conclusion basis</h2>
+    <ul class="findings"><li><span class="sev sev-info">why</span><div class="finding-body"><div class="finding-msg">medium scope.out-of-scope: Out-of-scope changes</div></div></li><li><span class="sev sev-info">why</span><div class="finding-body"><div class="finding-msg">medium deps.new-dependency: New dependencies added</div></div></li><li><span class="sev sev-info">why</span><div class="finding-body"><div class="finding-msg">medium tests.missing: Source changes without tests</div></div></li></ul>
+  </section>
+
+  <footer class="card-foot">
+    <span>agentreceipt 0.3.0 · 2026-12-31T09:05:36.517Z</span>
+    <span title="sha256:7fa05e99d49700baa9358a2f1cd91886d7acb2b2817ae3d25a87a7b5dea27589">digest sha256:7fa05e99d49700ba…</span>
+  </footer>
+</main>
+</body>
+</html>

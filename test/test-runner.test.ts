@@ -54,6 +54,26 @@ describe("detectTestCommand", () => {
     expect(await detectTestCommand(b)).toBe("pytest -q");
   });
 
+  it("detects Go, Rust, Maven and Gradle test commands", async () => {
+    const go = await tmpDir();
+    await write(go, "go.mod", "module example.com/demo\n");
+    expect(await detectTestCommand(go)).toBe("go test ./...");
+
+    const rust = await tmpDir();
+    await write(rust, "Cargo.toml", "[package]\nname = \"demo\"\n");
+    expect(await detectTestCommand(rust)).toBe("cargo test");
+
+    const maven = await tmpDir();
+    await write(maven, "pom.xml", "<project/>");
+    expect(await detectTestCommand(maven)).toBe("mvn test");
+
+    const gradle = await tmpDir();
+    await write(gradle, "build.gradle", "plugins {}\n");
+    expect(await detectTestCommand(gradle)).toBe("gradle test");
+    await write(gradle, "gradlew", "#!/bin/sh\n");
+    expect(await detectTestCommand(gradle)).toBe("./gradlew test");
+  });
+
   it("detects a make test target", async () => {
     const dir = await tmpDir();
     await write(dir, "Makefile", "build:\n\techo build\ntest:\n\techo test\n");
@@ -85,6 +105,8 @@ describe("runTests", () => {
     const evidence = await runTests({ cwd: dir, command, timeoutMs: 10000 });
     expect(evidence).toMatchObject({ status: "passed", exitCode: 0, passed: 2, command });
     expect(evidence.durationMs).toBeGreaterThanOrEqual(0);
+    expect(evidence.outputHash).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(evidence.outputTail).toContain("2 passed");
   });
 
   it("reports failing runs with summary", async () => {

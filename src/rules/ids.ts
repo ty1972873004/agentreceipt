@@ -8,6 +8,7 @@ export const RULE_IDS = [
   "tests.missing",
   "tests.failed",
   "tests.timeout",
+  "tests.not-run",
 ] as const;
 
 export type RuleId = (typeof RULE_IDS)[number];

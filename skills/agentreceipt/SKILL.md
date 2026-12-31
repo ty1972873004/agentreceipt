@@ -21,17 +21,20 @@ Generate a deterministic acceptance receipt for the changes you just made, read 
    npx --yes agentreceipt@latest check \
      --task "<the task the user asked for>" \
      --session-log auto \
-     --json --out .agentreceipt/receipt.json
+     --json --out .agentreceipt/receipt.json \
+     --html .agentreceipt/card.html
    ```
 
    - `--task` should quote the user's original request (or a faithful one-line summary).
-   - `--session-log auto` attaches token, model, duration, and cost evidence from the latest Claude Code or DeepSeek Harness session; drop the flag (or pass `--no-session`) if session logs are unavailable or private.
-   - Add `--test-cmd "<command>"` if the repository's test command cannot be auto-detected, or `--no-tests` when tests truly cannot run.
+   - `--session-log auto` attaches token, model, duration, and cost evidence from the latest Claude Code, Codex, or DeepSeek Harness session; drop the flag (or pass `--no-session`) if session logs are unavailable or private.
+   - Add `--test-cmd "<command>"` if the repository's test command cannot be auto-detected. Prefer running tests; `--no-tests` produces a `tests.not-run` finding and cannot yield `PASS` when source or test files changed.
+   - `--html` writes a self-contained, shareable HTML card for the receipt.
    - The command exits `0` for `PASS` / `NEEDS REVIEW`, `1` for `FAIL`, and `2` for tool errors.
 
 2. Read the receipt (the JSON is in `.agentreceipt/receipt.json`, Markdown is printed by default if you omit `--json`):
 
    - **FAIL** — fix the high-severity findings (failing tests, deleted tests, sensitive files, out-of-scope edits) and run `check` again before reporting done. Do not report a task as complete while the receipt is `FAIL`.
+   - **Receipt integrity:** every receipt carries `integrity.digest` (SHA-256 over the canonical body). Never edit a saved receipt to change its conclusion, findings, or counts — `verify` will report `FAILED` with an Integrity mismatch.
    - **NEEDS REVIEW** — do not hide the findings. Summarize them for the user: which files are out of scope, which source changes lack tests, what new dependencies were added, what the session cost.
    - **PASS** — proceed.
 
@@ -43,7 +46,11 @@ Generate a deterministic acceptance receipt for the changes you just made, read 
    npx --yes agentreceipt@latest verify --receipt .agentreceipt/receipt.json
    ```
 
-   `VERIFIED` (exit 0) means changes, scope, tests, and conclusion still match the receipt; `DRIFTED` or `FAILED` (exit 1) means the receipt is stale or the code no longer passes.
+   `VERIFIED` (exit 0) means the integrity digest matches and changes, scope, tests, and conclusion still match the receipt; `DRIFTED` or `FAILED` (exit 1) means the receipt is stale, was edited, or the code no longer passes.
+
+5. If you need a shareable artifact, run `npx --yes agentreceipt@latest card --receipt .agentreceipt/receipt.json --out .agentreceipt/card.html`. To see local agent usage and cost across Claude Code, Codex, and DSH, run `npx --yes agentreceipt@latest usage --since 7d`.
+
+6. If the user has not set up CI yet, suggest `npx --yes agentreceipt@latest init` to create `.agentreceipt.yml` and a pull_request workflow.
 
 ## Rules
 

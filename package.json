@@ -1,6 +1,6 @@
 {
   "name": "agentreceipt",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Acceptance receipts for AI coding agents: what changed, did it stay in scope, what proves it works, and what it cost.",
   "license": "MIT",
   "author": "Trazen",

@@ -9,6 +9,7 @@ export interface PostContext {
   repo?: string;
   prNumber?: number;
   headRepo?: string;
+  headSha?: string;
   eventName?: string;
   apiUrl: string;
   summaryPath?: string;
@@ -17,18 +18,20 @@ export interface PostContext {
 export interface PostOptions extends PostContext {
   receiptPath: string;
   exitCode?: number;
+  check?: boolean;
   cwd?: string;
 }
 
 interface EventPayload {
   pull_request?: {
     number?: number;
-    head?: { repo?: { full_name?: string } };
+    head?: { sha?: string; repo?: { full_name?: string } };
   };
 }
 
 export function resolvePostContext(env: NodeJS.ProcessEnv, event?: unknown): PostContext {
   const pullRequest = (event as EventPayload | undefined)?.pull_request;
+  const headSha = pullRequest?.head?.sha || env.GITHUB_SHA || undefined;
   return {
     token: env.GITHUB_TOKEN || undefined,
     repo: env.GITHUB_REPOSITORY || undefined,
@@ -37,6 +40,7 @@ export function resolvePostContext(env: NodeJS.ProcessEnv, event?: unknown): Pos
     summaryPath: env.GITHUB_STEP_SUMMARY || undefined,
     prNumber: pullRequest?.number,
     headRepo: pullRequest?.head?.repo?.full_name,
+    ...(headSha ? { headSha } : {}),
   };
 }
 
@@ -84,6 +88,40 @@ export async function upsertPrComment(args: {
     method: "POST",
     headers,
     body: JSON.stringify({ body: args.body }),
+  });
+  if (!res.ok) throw new Error(`GitHub API ${res.status}`);
+  return "created";
+}
+
+export async function upsertCheckRun(args: {
+  token: string;
+  apiUrl: string;
+  repo: string;
+  headSha: string;
+  conclusion: "success" | "failure";
+  title: string;
+  summary: string;
+  fetchImpl?: typeof fetch;
+}): Promise<"created"> {
+  const doFetch = args.fetchImpl ?? fetch;
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${args.token}`,
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "User-Agent": "agentreceipt",
+    "Content-Type": "application/json",
+  };
+  const base = `${args.apiUrl.replace(/\/$/, "")}/repos/${args.repo}/check-runs`;
+  const res: Response = await doFetch(base, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      name: "AgentReceipt",
+      head_sha: args.headSha,
+      status: "completed",
+      conclusion: args.conclusion,
+      output: { title: args.title, summary: args.summary.slice(0, 60000) },
+    }),
   });
   if (!res.ok) throw new Error(`GitHub API ${res.status}`);
   return "created";
@@ -139,6 +177,30 @@ export async function runPost(
     io.stdout("fork PR: skipping PR comment; receipt written to job summary only\n");
   } else {
     io.stdout("no pull_request context: skipping PR comment\n");
+  }
+
+  if (opts.check) {
+    if (opts.token && opts.repo && opts.headSha) {
+      try {
+        const conclusion = (opts.exitCode ?? 0) === 0 ? "success" : "failure";
+        const title = `AgentReceipt: ${receipt.conclusion}`;
+        await upsertCheckRun({
+          token: opts.token,
+          apiUrl: opts.apiUrl,
+          repo: opts.repo,
+          headSha: opts.headSha,
+          conclusion,
+          title,
+          summary: body,
+          fetchImpl,
+        });
+        io.stdout(`created check run AgentReceipt on ${opts.repo}@${opts.headSha.slice(0, 7)} (${conclusion})\n`);
+      } catch (err) {
+        io.stderr(`warning: could not create check run: ${(err as Error).message}\n`);
+      }
+    } else {
+      io.stdout("no check-run context: skipping check run\n");
+    }
   }
 
   return opts.exitCode ?? 0;

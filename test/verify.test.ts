@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runCheck } from "../src/check.js";
@@ -77,6 +77,19 @@ describe("runVerify", () => {
     expect(exitCode).toBe(0);
     expect(report.result).toBe("VERIFIED");
     expect(report.checks.find((check) => check.name === "Tests")?.actual).toBe("skipped (--no-tests)");
+  });
+
+  it("returns FAILED when the receipt was edited after generation", async () => {
+    const { repo, receiptPath } = await setupRepo();
+    const original = JSON.parse(await readFile(receiptPath, "utf8"));
+    original.conclusion = "PASS";
+    await writeFile(receiptPath, JSON.stringify(original));
+    const { io } = makeIO();
+    const { exitCode, report } = await runVerify({ cwd: repo.dir, receiptPath }, io);
+    expect(exitCode).toBe(1);
+    expect(report.result).toBe("FAILED");
+    expect(report.checks.find((check) => check.name === "Integrity")?.ok).toBe(false);
+    expect(report.checks.find((check) => check.name === "Integrity")?.detail).toContain("do not match");
   });
 
   it("outputs JSON with --json", async () => {

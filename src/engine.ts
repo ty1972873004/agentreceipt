@@ -1,5 +1,6 @@
 import type { Config, FailOn } from "./config.js";
 import { classifyFile } from "./classify.js";
+import { withIntegrity } from "./integrity.js";
 import { assessScope, RULES } from "./rules/index.js";
 import type { Rule, RuleContext } from "./rules/types.js";
 import type {
@@ -77,7 +78,7 @@ export function buildReceipt(input: BuildReceiptInput): Receipt {
   const assessment = assessScope(changes, input.task, input.config);
   const findings = runRules({ changes, task: input.task, config: input.config, testEvidence: input.testEvidence });
   const { conclusion, reasons } = computeConclusion(findings, input.config.fail_on);
-  return {
+  return withIntegrity({
     schemaVersion: 1,
     toolVersion: input.toolVersion,
     generatedAt: (input.now ?? new Date()).toISOString(),
@@ -107,5 +108,5 @@ export function buildReceipt(input: BuildReceiptInput): Receipt {
     findings,
     conclusion,
     reasons,
-  };
+  });
 }

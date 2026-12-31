@@ -14,6 +14,10 @@ inputs:
   fail_on:
     description: Severity threshold that fails the check (high, medium, never).
     required: false
+  check:
+    description: Create a GitHub Check Run with the receipt conclusion (requires checks write permission).
+    required: false
+    default: "true"
   version:
     description: agentreceipt npm version to run.
     required: false
@@ -49,4 +53,8 @@ runs:
       env:
         GITHUB_TOKEN: ${{ github.token }}
         INPUT_VERSION: ${{ inputs.version }}
-      run: npx --yes "agentreceipt@$INPUT_VERSION" post --receipt "$RUNNER_TEMP/agentreceipt.json" --exit-code "${{ steps.check.outputs.exit_code }}"
+        INPUT_CHECK: ${{ inputs.check }}
+      run: |
+        ARGS=(post --receipt "$RUNNER_TEMP/agentreceipt.json" --exit-code "${{ steps.check.outputs.exit_code }}")
+        if [ "$INPUT_CHECK" = "true" ]; then ARGS+=(--check); fi
+        npx --yes "agentreceipt@$INPUT_VERSION" "${ARGS[@]}"

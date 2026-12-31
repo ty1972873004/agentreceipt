@@ -17,9 +17,10 @@ describe("runRules", () => {
     const config = structuredClone(DEFAULT_CONFIG);
     config.tests.require_test_change = false;
     const findings = runRules(ctx(changes, config));
-    expect(findings.map((f) => f.ruleId)).toEqual(["scope.large-change", "sensitive.changed"]);
+    expect(findings.map((f) => f.ruleId)).toEqual(["scope.large-change", "sensitive.changed", "tests.not-run"]);
     expect(findings.find((f) => f.ruleId === "sensitive.changed")?.severity).toBe("high");
     expect(findings.find((f) => f.ruleId === "scope.large-change")?.severity).toBe("low");
+    expect(findings.find((f) => f.ruleId === "tests.not-run")?.severity).toBe("medium");
   });
 
   it("skips disabled rules", () => {

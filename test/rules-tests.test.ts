@@ -8,6 +8,7 @@ const deletedRule = testsRules.find((r) => r.id === "tests.deleted")!;
 const missingRule = testsRules.find((r) => r.id === "tests.missing")!;
 const failedRule = testsRules.find((r) => r.id === "tests.failed")!;
 const timeoutRule = testsRules.find((r) => r.id === "tests.timeout")!;
+const notRunRule = testsRules.find((r) => r.id === "tests.not-run")!;
 
 function ctx(changes: ChangedFile[], overrides: { config?: Config; testEvidence?: TestEvidence } = {}) {
   return {
@@ -96,6 +97,32 @@ describe("tests.failed rule", () => {
 
   it("ignores passing runs", () => {
     expect(failedRule.evaluate(ctx([], { testEvidence: { status: "passed", command: "npm test", exitCode: 0 } }))).toEqual([]);
+  });
+});
+
+describe("tests.not-run rule", () => {
+  it("reports skipped tests when source or test files changed", () => {
+    const findings = notRunRule.evaluate(ctx([change("src/app.ts")], { testEvidence: { status: "skipped" } }));
+    expect(findings).toHaveLength(1);
+    expect(findings[0].title).toBe("Tests were not run");
+    expect(findings[0].message).toContain("skipped");
+    expect(findings[0].files).toEqual(["src/app.ts"]);
+  });
+
+  it("reports a missing test command when tests could not be detected", () => {
+    const findings = notRunRule.evaluate(ctx([change("src/app.ts")], { testEvidence: { status: "not-found" } }));
+    expect(findings).toHaveLength(1);
+    expect(findings[0].message).toContain("No test command");
+  });
+
+  it("does not fire when tests ran, passed, failed or timed out", () => {
+    for (const status of ["passed", "failed", "timeout"] as const) {
+      expect(notRunRule.evaluate(ctx([change("src/app.ts")], { testEvidence: { status } }))).toEqual([]);
+    }
+  });
+
+  it("does not fire when only docs or config changed", () => {
+    expect(notRunRule.evaluate(ctx([change("README.md", { category: "docs" })], { testEvidence: { status: "skipped" } }))).toEqual([]);
   });
 });
 

@@ -2,13 +2,17 @@
 
 **Acceptance receipts for AI coding agents: what changed, did it stay in scope, what proves it works, and what it cost.**
 
-AI coding agents can finish a whole task in minutes. Reviewing their work still takes real effort: a clean-looking diff can quietly touch unrelated files, delete a test, add a dependency, or never run the tests it claims to have verified. AgentReceipt runs after the agent and produces a deterministic receipt you can read in ten seconds — locally, as a PR comment, or inside an agent session.
+AI coding agents can finish a whole task in minutes. Reviewing their work still takes real effort: a clean-looking diff can quietly touch unrelated files, delete a test, add a dependency, or never run the tests it claims to have verified. AgentReceipt runs after the agent and produces a deterministic, tamper-evident receipt you can read in ten seconds — in your terminal, as a shareable card, as a PR comment + GitHub Check, or from inside an agent over MCP.
+
+![AgentReceipt card](docs/receipt-card.png)
 
 - **What changed** — files grouped by source, tests, docs, config, dependencies, generated output.
 - **Did it stay in scope** — changed files that the task description never mentioned.
-- **What proves it works** — the test command that ran, its exit code, pass/fail counts, and which source changes have no related tests.
-- **What it cost** — tokens, model, tool calls, duration, and estimated cost parsed from the agent's own session log (Claude Code, DeepSeek Harness, or generic JSONL).
-- **Re-verify later** — `agentreceipt verify` re-checks a saved receipt against the current repository and re-runs the recorded tests.
+- **What proves it works** — the test command that ran, its exit code, pass/fail counts, output hash, and which source changes have no related tests.
+- **What it cost** — tokens, model, tool calls, duration, and estimated cost parsed from the agent's own session log (Claude Code, Codex, DeepSeek Harness, or generic JSONL).
+- **Tamper-evident** — every receipt carries a SHA-256 digest; `agentreceipt verify` re-checks the digest, the diff, the scope, and re-runs the recorded tests.
+- **No evidence, no pass** — source changes with skipped or missing tests produce a `tests.not-run` finding, so `--no-tests` can never silently turn into `PASS`.
+- **Works where you work** — CLI, Agent Skill, MCP server, GitHub Action, shareable HTML card, and the [dsh-agentreceipt](https://github.com/ty1972873004/dsh-agentreceipt) plugin for DeepSeek Harness.
 
 No LLM calls, no network requests, no telemetry, and no dependency on a specific agent: it reads git, runs your test command, and optionally reads a local session log.
 
@@ -17,29 +21,37 @@ No LLM calls, no network requests, no telemetry, and no dependency on a specific
 Requires Node.js 20+ and git.
 
 ```bash
-# from the repository root, after the agent finishes
+# 1. Optional: create .agentreceipt.yml and a GitHub Actions workflow
+npx agentreceipt init
+
+# 2. From the repository root, after the agent finishes
 npx agentreceipt check --task "add rate limit to auth login"
 
-# attach token and cost evidence from the latest Claude Code / DSH session
+# 3. Attach token and cost evidence from the latest Claude Code / Codex / DSH session
 npx agentreceipt check --task "add rate limit to auth login" --session-log auto
 
-# save a machine-readable receipt and re-verify it later
-npx agentreceipt check --task "add rate limit to auth login" --json --out .agentreceipt/receipt.json
+# 4. Save a machine-readable receipt, an HTML card, and re-verify later
+npx agentreceipt check --task "add rate limit to auth login" --json \
+  --out .agentreceipt/receipt.json --html .agentreceipt/card.html
 npx agentreceipt verify --receipt .agentreceipt/receipt.json
+
+# 5. See where your agent tokens and money went across all local sessions
+npx agentreceipt usage --since 7d
 ```
 
-By default it compares the merge-base of `HEAD` and `origin/main` (or `origin/master`) with your working tree, so committed, staged, and untracked changes are all included. Without a remote base it uses the merge-base with local `main`/`master`; when you are on that branch itself, it compares against the previous commit (or `HEAD` if the working tree is dirty, and the empty tree for a repository with no commits yet). Use `--base <ref>` to compare against another ref and `--no-tests` to skip running tests.
+By default `check` compares the merge-base of `HEAD` and `origin/main` (or `origin/master`) with your working tree, so committed, staged, and untracked changes are all included. Without a remote base it uses the merge-base with local `main`/`master`; when you are on that branch itself, it compares against the previous commit (or `HEAD` if the working tree is dirty, and the empty tree for a repository with no commits yet). Use `--base <ref>` to compare against another ref and `--no-tests` to skip running tests.
 
 ```bash
 npx agentreceipt check --help
 npx agentreceipt verify --help
+npx agentreceipt usage --help
 ```
 
 Exit codes: `check` returns `0` for `PASS` or `NEEDS REVIEW`, `1` for `FAIL`, `2` for tool errors. `verify` returns `0` for `VERIFIED`, `1` for `DRIFTED` or `FAILED`, `2` for tool errors.
 
 ## Sample receipt
 
-This is the actual output on a small demo repository where an agent touched `src/billing/charge.ts`, added a dependency, and added a test for `login`:
+This is the actual Markdown output on a small demo repository where an agent touched `src/billing/charge.ts`, added a dependency, added a test for `login`, and left a Claude Code session log:
 
 ````markdown
 <!-- agentreceipt -->
@@ -47,7 +59,7 @@ This is the actual output on a small demo repository where an agent touched `src
 
 **Conclusion: NEEDS REVIEW**
 
-_Generated by agentreceipt 0.2.0 at 2026-12-30T13:07:14.162Z_
+_Generated by agentreceipt 0.3.0 at 2026-12-31T09:05:36.889Z_
 
 **Task:** add rate limit to auth login
 
@@ -80,19 +92,20 @@ _Generated by agentreceipt 0.2.0 at 2026-12-30T13:07:14.162Z_
 - **Status:** passed
 - **Command:** `npm test`
 - **Exit code:** 0
-- **Duration:** 0.4s
+- **Duration:** 0.1s
 - **Passed:** 2
 - **Summary:** 2 passed
+- **Output hash:** `sha256:6206d9132321716ad6a85ee32b0961bb9ba7b78b0ed6b24e164991b025317757`
 
 ## Session & cost
 
 - **Source:** claude-code (session 9dafa1f3-cc28-4dee-9bfe-cd41c4b82076)
-- **Session log:** `/home/you/.claude/projects/-home-you-demo/9dafa1f3.jsonl`
+- **Session log:** `/tmp/demo-session.jsonl`
 - **Model:** claude-sonnet-4-5
 - **Tokens:** 59,254 input / 20,402 output / 1,113,088 cache read
 - **Estimated cost:** $1.36 (reported by the agent)
-- **Tool calls:** 12
-- **Duration:** 4m 47s
+- **Tool calls:** 1
+- **Duration:** 5s
 - **Commands run:** `npm test`
 
 ## Findings
@@ -100,7 +113,7 @@ _Generated by agentreceipt 0.2.0 at 2026-12-30T13:07:14.162Z_
 | Severity | Rule | Title | Details |
 |---|---|---|---|
 | medium | `scope.out-of-scope` | Out-of-scope changes | Files not mentioned in the task: package.json, src/billing/charge.ts |
-| medium | `deps.new-dependency` | New dependencies added | package.json: picomatch |
+| medium | `deps.new-dependency` | New dependencies added | package.json: zod |
 | medium | `tests.missing` | Source changes without tests | No related test changes for: src/billing/charge.ts |
 
 ## Conclusion basis
@@ -108,15 +121,39 @@ _Generated by agentreceipt 0.2.0 at 2026-12-30T13:07:14.162Z_
 - medium scope.out-of-scope: Out-of-scope changes
 - medium deps.new-dependency: New dependencies added
 - medium tests.missing: Source changes without tests
+
+_Receipt digest: sha256:1a804a90a98cd5d0016d4a4aaa6cd42be56b5af7575356466f690f292592cb9c_
 ````
+
+The same receipt can be rendered as a self-contained HTML card (`docs/receipt-card.html` in this repository):
+
+```bash
+npx agentreceipt card --receipt .agentreceipt/receipt.json --out card.html
+```
+
+## One-command setup: `agentreceipt init`
+
+```bash
+npx agentreceipt init
+```
+
+Writes two files (existing files are skipped unless `--force`):
+
+- `.agentreceipt.yml` — commented defaults for `fail_on`, scope limits, tests, and `session.pricing`.
+- `.github/workflows/agentreceipt.yml` — a pull_request workflow that runs the Action, posts a PR comment, creates a GitHub Check Run, and fails the job according to `fail_on`.
+
+Use `--config-only` or `--workflow-only` to write just one.
 
 ## Session & cost receipt
 
 Pass `--session-log <path>` or `--session-log auto` (or set `session.log` in config) to attach cost evidence. AgentReceipt understands:
 
 - **Claude Code** session JSONL (`~/.claude/projects/**/*.jsonl`): deduplicates message ids, sums input/output/cache tokens, reads `cost-state` totals when present (authoritative cost), and extracts Bash commands and tool calls.
+- **Codex CLI** rollout JSONL (`~/.codex/sessions/**/rollout-*.jsonl`): reads the latest cumulative `token_count` usage, model from `turn_context`, and shell `function_call` commands.
 - **DeepSeek Harness (DSH)** session logs (`~/.dsh/sessions/**/session.*.jsonl.zstd`, zstd-compressed): usage from `assistant/message`, model from `request/header`, tool calls and commands from `tool/call`.
 - **Generic JSONL** with `usage` / `data.usage` token fields and optional `model` and `id`.
+
+`--session-log auto` picks the newest file across Claude Code, Codex, and DSH.
 
 If the session has no authoritative cost, AgentReceipt estimates it from `session.pricing` in `.agentreceipt.yml` (USD per 1M tokens):
 
@@ -126,19 +163,69 @@ session:
   pricing:
     claude-sonnet-4-5: { input: 3, output: 15, cache_read: 0.3, cache_write: 3.75 }
     deepseek-v4.1-flash: { input: 0.28, output: 0.42 }
+    gpt-5-codex: { input: 1.25, output: 10, cache_read: 0.125 }
 ```
 
 Model names are matched exactly (case-insensitive) or by longest prefix, so `claude-sonnet-4-5-20250929` matches `claude-sonnet-4-5`. Without matching pricing the receipt still reports tokens and marks cost as unavailable.
 
-## Verify a saved receipt
+## Usage across all local agents
+
+```bash
+npx agentreceipt usage                 # all discovered sessions
+npx agentreceipt usage --since 7d      # 24h, 7d, 2w, YYYY-MM-DD, or ISO timestamp
+npx agentreceipt usage --until 2026-12-31 --json
+```
+
+`usage` scans Claude Code, Codex, and DSH session logs and summarizes sessions, tokens (input/output/cache/reasoning), and estimated cost by day, model, and source. It lists models with no configured pricing instead of silently showing `$0`. Use `--session-log <file|dir>` to point at a specific log or directory, and `--home <dir>` to scan another home directory.
+
+## Verify a saved receipt (including tamper detection)
 
 `agentreceipt verify --receipt .agentreceipt/receipt.json` re-collects changes against the receipt's base, re-runs the recorded test command, recomputes the conclusion, and compares everything:
 
-- **VERIFIED** — files, scope, tests, and conclusion still match (exit 0).
+- **VERIFIED** — the integrity digest matches, and files, scope, tests, and conclusion still match (exit 0).
 - **DRIFTED** — something changed since the receipt: files added/removed/modified, scope changed, test command changed, or conclusion changed (exit 1).
-- **FAILED** — the recorded tests no longer pass (exit 1).
+- **FAILED** — the receipt was edited after generation (integrity mismatch), or the recorded tests no longer pass (exit 1).
+
+Every new receipt embeds `integrity: { algorithm: "sha256", digest: "sha256:…" }` computed over the canonical receipt body. Editing a conclusion, a finding, or a file count invalidates the digest; older receipts without `integrity` still verify, with a note that no digest was present. The digest is tamper-evident, not a cryptographic identity — anyone can recompute it; pair it with a signed commit or a trusted CI log when you need provenance.
 
 Options: `--base <ref>`, `--test-cmd <cmd>`, `--no-tests` (skip re-running tests), `--config <path>`, `--fail-on <level>`, `--json`. The `.agentreceipt/` directory is reserved for receipt artifacts and excluded from change collection, so `--out .agentreceipt/receipt.json` does not pollute later receipts.
+
+## Use from any MCP client
+
+```bash
+npx agentreceipt mcp
+```
+
+Runs a zero-dependency MCP server over stdio (newline-delimited JSON-RPC) exposing three tools:
+
+| Tool | What it does |
+|---|---|
+| `agentreceipt_check` | Generate a receipt for the current changes; returns Markdown text plus `structuredContent` with the full receipt JSON. |
+| `agentreceipt_verify` | Verify a saved receipt: integrity digest, changes, scope, recorded tests, conclusion. |
+| `agentreceipt_usage` | Summarize local session usage and cost by day, model, and source. |
+
+Register it with your agent:
+
+```bash
+# Claude Code
+claude mcp add agentreceipt -- npx -y agentreceipt mcp
+```
+
+```json
+// Cursor: .cursor/mcp.json
+{
+  "mcpServers": {
+    "agentreceipt": { "command": "npx", "args": ["-y", "agentreceipt", "mcp"] }
+  }
+}
+```
+
+```toml
+# Codex CLI: ~/.codex/config.toml
+[mcp_servers.agentreceipt]
+command = "npx"
+args = ["-y", "agentreceipt", "mcp"]
+```
 
 ## Use as an Agent Skill
 
@@ -160,24 +247,28 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
 permissions:
-  pull-requests: write
   contents: read
+  pull-requests: write
+  checks: write
 jobs:
   receipt:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      - uses: ty1972873004/agentreceipt@v1
+      - uses: ty1972873004/agentreceipt@v0.3.0
+        with:
+          run_tests: "true"
+          fail_on: high
 ```
 
 What the Action does:
 
-- Runs `agentreceipt check` against the PR base SHA and posts the receipt as a single PR comment that is updated in place on every run.
+- Runs `agentreceipt check` against the PR base SHA, posts the receipt as a single PR comment updated in place on every run, and creates a GitHub Check Run (`AgentReceipt`) with the conclusion and full receipt summary.
 - Uses the PR title and body as the task description by default. Pass `task: "..."` to override it; editing the PR body re-runs the workflow.
 - **Trusts only the base branch config.** `.agentreceipt.yml` is read from the base SHA, never from the PR, so a PR cannot disable rules to pass itself. Changing `.agentreceipt.yml` in a PR is reported as a high-severity finding.
 - **Does not run tests by default.** Set `run_tests: true` to execute the repository's test command in CI (the command comes from PR code, so enable it only if you trust your test setup).
-- **Fork PRs:** the workflow token is read-only, so the receipt is written to the job summary and logs instead of a comment; the job result still reflects the verdict.
+- **Fork PRs:** the workflow token is read-only, so the receipt is written to the job summary and logs instead of a comment or check run; the job result still reflects the verdict.
 
 Inputs:
 
@@ -186,11 +277,20 @@ Inputs:
 | `task` | PR title + body | Task description used for scope checks. |
 | `run_tests` | `"false"` | Run the repository's test command in CI. |
 | `fail_on` | config value (`high`) | Severity that fails the check: `high`, `medium`, or `never`. |
+| `check` | `"true"` | Create a GitHub Check Run with the receipt conclusion. |
 | `version` | `latest` | `agentreceipt` npm version to run. |
 
 ## DeepSeek Harness plugin
 
 [`dsh-agentreceipt`](https://github.com/ty1972873004/dsh-agentreceipt) brings AgentReceipt into [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness): every turn ends with a receipt written to disk (changes, scope, tests run during the turn, tokens, cost, tool calls), with a concise summary in the DSH log.
+
+## How it compares
+
+| Project | What it answers | How AgentReceipt differs |
+|---|---|---|
+| `ccusage` | How many tokens and dollars did my agents spend? | AgentReceipt adds a per-task acceptance verdict: scope, test evidence, findings, integrity digest, and `verify`. `usage` covers the cost view without replacing your existing dashboard. |
+| PR-Agent / Claude Code Security Review | Does an LLM find bugs or security issues in this diff? | AgentReceipt makes no LLM calls and never guesses: it reports deterministic evidence (files, scope, test exit code, output hash, digest) that a reviewer or CI can rely on. |
+| `dsh-receipt` / `dsh-cost-ledger` | What happened in a DSH session, and what did it cost? | AgentReceipt is harness-agnostic and task-centric: it ties the session cost to a concrete diff, test run, and conclusion, and verifies that conclusion later. |
 
 ## Rules
 
@@ -203,6 +303,7 @@ Inputs:
 | `deps.new-dependency` | medium | New entries in `package.json`, `requirements*.txt`, `go.mod`, or `Cargo.toml`. Lockfile-only changes are ignored. |
 | `tests.deleted` | high | Deleted test files, or added skip markers (`it.skip(`, `xit(`, `@pytest.mark.skip`, `t.Skip(`, `#[ignore]`). |
 | `tests.missing` | medium | Changed source files with no related test change (by file stem or adjacent directory). |
+| `tests.not-run` | medium | Source or test files changed while tests were skipped (`--no-tests`) or no test command was detected/configured. |
 | `tests.failed` | high | The test command exited non-zero. |
 | `tests.timeout` | medium | The test command exceeded `tests.timeout_seconds`. |
 
@@ -216,7 +317,7 @@ rules:
 
 ## Configuration
 
-Create `.agentreceipt.yml` in the repository root. Everything has a sensible default, so the file is optional.
+Create `.agentreceipt.yml` in the repository root (or run `agentreceipt init`). Everything has a sensible default, so the file is optional.
 
 ```yaml
 fail_on: high              # high | medium | never
@@ -226,11 +327,11 @@ scope:
   ignore_paths: ["**/README.md", "**/*.lock", "**/package-lock.json", "**/pnpm-lock.yaml", "**/yarn.lock"]
   sensitive_paths: [".github/**", "**/.github/**", "**/.env*", "infra/**", "**/infra/**", "**/docker*", "**/*.pem", "**/*.key"]
 tests:
-  command: null            # null = auto-detect (package.json test script, pytest, make test)
+  command: null            # null = auto-detect (npm/pnpm/yarn/bun, go, cargo, maven, gradle, pytest, make)
   timeout_seconds: 600
   require_test_change: true
 session:
-  log: null                # null = off, "auto" = newest Claude Code / DSH session, or a path
+  log: null                # null = off, "auto" = newest Claude Code / Codex / DSH session, or a path
   pricing: {}              # model -> { input, output, cache_read?, cache_write? } USD per 1M tokens
 rules: {}                  # per-rule { enabled, severity } overrides
 ```
@@ -253,13 +354,14 @@ The verdict is computed from the highest finding severity:
 | `--task <text>` | Task description used for scope checks. |
 | `--task-file <path>` | Read the task description from a file. |
 | `--test-cmd <cmd>` | Test command to run (overrides config and auto-detection). |
-| `--no-tests` | Do not run tests; report test evidence as `skipped`. |
-| `--session-log <path>` | Attach cost evidence from a session JSONL file, or `auto` for the newest Claude Code / DSH session. |
+| `--no-tests` | Do not run tests; test evidence is `skipped` and `tests.not-run` is reported when source or test files changed. |
+| `--session-log <path>` | Attach cost evidence from a session JSONL file, or `auto` for the newest Claude Code / Codex / DSH session. |
 | `--no-session` | Do not attach session or cost evidence. |
 | `--config <path>` | Path to a config file (default `.agentreceipt.yml`). |
 | `--config-ref <ref>` | Read `.agentreceipt.yml` from a git ref instead of the working tree. |
 | `--json` | Output JSON instead of Markdown. |
 | `--out <path>` | Also write the receipt to a file (parent directories are created). |
+| `--html <path>` | Also write a self-contained HTML receipt card. |
 | `--fail-on <level>` | Override `fail_on`: `high`, `medium`, or `never`. |
 
 ### `agentreceipt verify`
@@ -269,19 +371,50 @@ The verdict is computed from the highest finding severity:
 | `--receipt <path>` | Path to the receipt JSON file to verify (required). |
 | `--base <ref>` | Base ref to compare against (default: the receipt's base). |
 | `--test-cmd <cmd>` | Test command to re-run (default: the receipt's recorded command). |
-| `--no-tests` | Skip re-running tests; compare changes, scope, and conclusion only. |
+| `--no-tests` | Skip re-running tests; compare integrity, changes, scope, and conclusion only. |
 | `--config <path>` | Path to a config file. |
 | `--fail-on <level>` | Override `fail_on`. |
 | `--json` | Output the verification report as JSON. |
 
+### `agentreceipt card`
+
+| Option | Description |
+|---|---|
+| `--receipt <path>` | Path to the receipt JSON file (required). |
+| `--out <path>` | Write the HTML card to a file instead of stdout. |
+
+### `agentreceipt usage`
+
+| Option | Description |
+|---|---|
+| `--since <when>` | Start of range: `24h`, `7d`, `2w`, `YYYY-MM-DD`, or an ISO timestamp. |
+| `--until <when>` | End of range: `YYYY-MM-DD` or an ISO timestamp. |
+| `--session-log <path>` | Session log file or directory, or `auto` (default: scan Claude Code, Codex, and DSH logs). |
+| `--home <dir>` | Home directory to scan for session logs. |
+| `--config <path>` | Path to a config file providing `session.pricing`. |
+| `--json` | Output the usage report as JSON. |
+
+### `agentreceipt init`
+
+| Option | Description |
+|---|---|
+| `--config-only` | Only write `.agentreceipt.yml`. |
+| `--workflow-only` | Only write `.github/workflows/agentreceipt.yml`. |
+| `--force` | Overwrite existing files. |
+
+### `agentreceipt mcp`
+
+Runs the MCP stdio server. `--home <dir>` sets the home directory scanned by `agentreceipt_usage`.
+
 ### `agentreceipt post`
 
-Used by the GitHub Action; it writes the receipt to `GITHUB_STEP_SUMMARY` and creates or updates the PR comment when a pull request context is available.
+Used by the GitHub Action; it writes the receipt to `GITHUB_STEP_SUMMARY`, creates or updates the PR comment when a pull request context is available, and optionally creates a GitHub Check Run.
 
 | Option | Description |
 |---|---|
 | `--receipt <path>` | Path to the receipt JSON file (required). |
 | `--exit-code <n>` | Exit code to propagate from the check step (default `0`). |
+| `--check` | Create a GitHub Check Run with the receipt conclusion. |
 
 ## Limitations
 
@@ -289,8 +422,10 @@ Used by the GitHub Action; it writes the receipt to `GITHUB_STEP_SUMMARY` and cr
 - Scope checking only activates when the task description mentions at least one changed directory or file name (case-insensitive). Tasks that mention no paths or modules report "not assessed" instead of guessing.
 - Up to 300 changed files are analyzed in detail; files larger than 512 KB are skipped for content-based checks.
 - Cost is only reported when a session log is attached. Claude Code's `cost-state` is authoritative; other costs are estimates from your configured pricing and may not match your provider bill (cached tokens, reasoning tokens, and tiered pricing vary by provider).
-- Session parsing is best-effort across agent log formats; unknown formats fall back to generic `usage` fields.
+- Session parsing is best-effort across agent log formats; unknown formats fall back to generic `usage` fields. Codex parsing relies on `session_meta`, `turn_context`, `event_msg` (`token_count`), and `response_item` entries and may need updates when Codex changes its rollout schema.
 - Test pass/fail counts are parsed from common output formats on a best-effort basis; the exit code is authoritative.
+- The integrity digest is tamper-evident (a SHA-256 over the receipt body), not a signature or proof of authorship.
+- The MCP server is stdio-only and exposes tools; it does not provide MCP resources or prompts.
 
 ## Development
 

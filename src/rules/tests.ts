@@ -96,6 +96,27 @@ export const testsRules: Rule[] = [
     },
   },
   {
+    id: "tests.not-run",
+    defaultSeverity: "medium",
+    evaluate(ctx) {
+      const evidence = ctx.testEvidence;
+      if (evidence.status !== "skipped" && evidence.status !== "not-found") return [];
+      const touched = ctx.changes.filter((file) => file.category === "source" || file.category === "test");
+      if (touched.length === 0) return [];
+      const reason =
+        evidence.status === "not-found"
+          ? "No test command was detected or configured."
+          : "Tests were skipped (--no-tests).";
+      return [
+        {
+          title: "Tests were not run",
+          message: `${reason} Changed: ${touched.map((file) => file.path).join(", ")}`,
+          files: touched.map((file) => file.path),
+        },
+      ];
+    },
+  },
+  {
     id: "tests.timeout",
     defaultSeverity: "medium",
     evaluate(ctx) {

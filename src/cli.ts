@@ -1,10 +1,15 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Command, CommanderError } from "commander";
+import { renderCardHtml } from "./card.js";
 import { runCheck, UserError, type CheckIO } from "./check.js";
 import { ConfigError, type FailOn } from "./config.js";
+import { runInit } from "./init.js";
+import { runMcpServer } from "./mcp.js";
 import { resolvePostContext, runPost } from "./post.js";
 import { renderJson, renderMarkdown } from "./render.js";
+import type { Receipt } from "./types.js";
+import { runUsage } from "./usage.js";
 import { runVerify } from "./verify.js";
 import { VERSION } from "./version.js";
 
@@ -34,6 +39,7 @@ export async function runCli(
     .option("--config-ref <ref>", "read .agentreceipt.yml from a git ref")
     .option("--json", "output JSON instead of Markdown")
     .option("--out <path>", "also write the receipt to a file")
+    .option("--html <path>", "also write a shareable HTML receipt card")
     .option("--fail-on <level>", "severity that fails the check (high, medium, never)")
     .option("--session-log <path>", "agent session JSONL to attach cost evidence from, or \"auto\" for the latest session")
     .option("--no-session", "do not attach session or cost evidence")
@@ -60,6 +66,11 @@ export async function runCli(
         const target = path.resolve(cwd, opts.out);
         await mkdir(path.dirname(target), { recursive: true });
         await writeFile(target, output.endsWith("\n") ? output : `${output}\n`);
+      }
+      if (opts.html) {
+        const target = path.resolve(cwd, opts.html);
+        await mkdir(path.dirname(target), { recursive: true });
+        await writeFile(target, renderCardHtml(receipt));
       }
       resultCode = exitCode;
     });
@@ -96,6 +107,7 @@ export async function runCli(
     .description("Write the receipt to the job summary and post it as a PR comment")
     .requiredOption("--receipt <path>", "path to the receipt JSON file")
     .option("--exit-code <n>", "exit code to propagate from the check step", "0")
+    .option("--check", "also create a GitHub Check Run for the receipt")
     .action(async (opts) => {
       let event: unknown;
       const eventPath = process.env.GITHUB_EVENT_PATH;
@@ -108,10 +120,85 @@ export async function runCli(
       }
       const ctx = resolvePostContext(process.env, event);
       resultCode = await runPost(
-        { ...ctx, receiptPath: opts.receipt, exitCode: Number(opts.exitCode) || 0, cwd },
+        { ...ctx, receiptPath: opts.receipt, exitCode: Number(opts.exitCode) || 0, check: Boolean(opts.check), cwd },
         undefined,
         io,
       );
+    });
+
+  program
+    .command("usage")
+    .description("Summarize local agent session usage and cost by day, model, and source")
+    .option("--since <when>", "start of range: 7d, 24h, 2w, YYYY-MM-DD, or ISO timestamp")
+    .option("--until <when>", "end of range: YYYY-MM-DD or ISO timestamp")
+    .option("--session-log <path>", "session log file or directory, or \"auto\"", "auto")
+    .option("--home <dir>", "home directory to scan for session logs")
+    .option("--config <path>", "path to a config file")
+    .option("--json", "output JSON instead of Markdown")
+    .action(async (opts) => {
+      const { exitCode } = await runUsage(
+        {
+          cwd,
+          since: opts.since,
+          until: opts.until,
+          sessionLog: opts.sessionLog,
+          home: opts.home,
+          configPath: opts.config,
+          json: Boolean(opts.json),
+        },
+        io,
+      );
+      resultCode = exitCode;
+    });
+
+  program
+    .command("card")
+    .description("Render a saved receipt JSON as a shareable HTML card")
+    .requiredOption("--receipt <path>", "path to the receipt JSON file")
+    .option("--out <path>", "write the HTML card to a file instead of stdout")
+    .action(async (opts) => {
+      const receiptPath = path.resolve(cwd, opts.receipt);
+      let receipt: Receipt;
+      try {
+        receipt = JSON.parse(await readFile(receiptPath, "utf8")) as Receipt;
+      } catch (err) {
+        throw new UserError(`Cannot read receipt: ${(err as Error).message}`);
+      }
+      if (!receipt || receipt.schemaVersion !== 1) {
+        throw new UserError(`Invalid receipt ${receiptPath}: expected schemaVersion 1`);
+      }
+      const html = renderCardHtml(receipt);
+      if (opts.out) {
+        const target = path.resolve(cwd, opts.out);
+        await mkdir(path.dirname(target), { recursive: true });
+        await writeFile(target, html);
+        io.stdout(`wrote ${opts.out}\n`);
+      } else {
+        io.stdout(html);
+      }
+    });
+
+  program
+    .command("init")
+    .description("Create .agentreceipt.yml and a GitHub Actions workflow")
+    .option("--config-only", "only write .agentreceipt.yml")
+    .option("--workflow-only", "only write .github/workflows/agentreceipt.yml")
+    .option("--force", "overwrite existing files")
+    .action(async (opts) => {
+      const { exitCode } = await runInit(
+        { cwd, configOnly: opts.configOnly, workflowOnly: opts.workflowOnly, force: opts.force },
+        io,
+      );
+      resultCode = exitCode;
+    });
+
+  program
+    .command("mcp")
+    .description("Run the AgentReceipt MCP server over stdio")
+    .option("--home <dir>", "home directory to scan for session logs")
+    .action(async (opts) => {
+      await runMcpServer({ cwd, home: opts.home });
+      resultCode = 0;
     });
 
   try {

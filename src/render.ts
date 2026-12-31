@@ -125,6 +125,7 @@ export function renderMarkdown(receipt: Receipt): string {
   if (evidence.passed !== undefined) lines.push(`- **Passed:** ${evidence.passed}`);
   if (evidence.failed !== undefined) lines.push(`- **Failed:** ${evidence.failed}`);
   if (evidence.summary !== undefined) lines.push(`- **Summary:** ${cell(evidence.summary)}`);
+  if (evidence.outputHash !== undefined) lines.push(`- **Output hash:** \`${evidence.outputHash}\``);
 
   if (receipt.session) {
     lines.push("", "## Session & cost", "");
@@ -146,6 +147,10 @@ export function renderMarkdown(receipt: Receipt): string {
   lines.push("", "## Conclusion basis", "");
   for (const reason of receipt.reasons) {
     lines.push(`- ${cell(reason)}`);
+  }
+
+  if (receipt.integrity?.digest) {
+    lines.push("", `_Receipt digest: ${receipt.integrity.digest}_`);
   }
 
   return `${lines.join("\n")}\n`;

@@ -49,6 +49,8 @@ export interface TestEvidence {
   passed?: number;
   failed?: number;
   summary?: string;
+  outputHash?: string;
+  outputTail?: string;
 }
 
 export interface CategorySummary {
@@ -77,6 +79,11 @@ export interface SessionSummary {
   endedAt?: string;
 }
 
+export interface Integrity {
+  algorithm: "sha256";
+  digest: string;
+}
+
 export interface Receipt {
   schemaVersion: 1;
   toolVersion: string;
@@ -97,4 +104,5 @@ export interface Receipt {
   findings: Finding[];
   conclusion: Conclusion;
   reasons: string[];
+  integrity: Integrity;
 }

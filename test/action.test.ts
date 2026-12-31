@@ -6,7 +6,7 @@ describe("action.yml", () => {
   it("is a composite action that runs check and post", async () => {
     const action = parseYaml(await readFile(new URL("../action.yml", import.meta.url), "utf8"));
     expect(action.runs.using).toBe("composite");
-    for (const input of ["task", "run_tests", "fail_on", "version"]) {
+    for (const input of ["task", "run_tests", "fail_on", "check", "version"]) {
       expect(action.inputs).toHaveProperty(input);
     }
     expect(action.inputs.run_tests.default).toBe("false");
@@ -17,7 +17,10 @@ describe("action.yml", () => {
     for (const flag of ["--base", "--no-tests", "--task-file", "--out", "--json"]) {
       expect(checkStep?.run).toContain(flag);
     }
-    expect(steps.some((step) => step.run?.includes("post --receipt") && step.run.includes("--exit-code"))).toBe(true);
+    const postStep = steps.find((step) => step.run?.includes("post --receipt") && step.run.includes("--exit-code"));
+    expect(postStep).toBeDefined();
+    expect(postStep?.run).toContain("--check");
+    expect(postStep?.env?.INPUT_CHECK).toBe("${{ inputs.check }}");
     expect(steps.some((step) => step.uses === "actions/setup-node@v4")).toBe(true);
     expect(steps[steps.length - 1].env?.GITHUB_TOKEN).toBe("${{ github.token }}");
   });

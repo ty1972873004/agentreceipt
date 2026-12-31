@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { runCli } from "../src/cli.js";
 import { DEFAULT_CONFIG } from "../src/config.js";
 import { buildReceipt } from "../src/engine.js";
-import { resolvePostContext, runPost, upsertPrComment } from "../src/post.js";
+import { resolvePostContext, runPost, upsertCheckRun, upsertPrComment } from "../src/post.js";
 
 const dirs: string[] = [];
 async function tmpDir() {
@@ -82,6 +82,15 @@ describe("resolvePostContext", () => {
   it("honors GITHUB_API_URL", () => {
     const ctx = resolvePostContext({ GITHUB_API_URL: "https://ghe.example/api/v3" }, undefined);
     expect(ctx.apiUrl).toBe("https://ghe.example/api/v3");
+  });
+
+  it("reads the pull request head sha for check runs", () => {
+    const ctx = resolvePostContext(
+      { GITHUB_REPOSITORY: "o/r", GITHUB_EVENT_NAME: "pull_request" },
+      { pull_request: { number: 7, head: { sha: "abc123", repo: { full_name: "o/r" } } } },
+    );
+    expect(ctx.headSha).toBe("abc123");
+    expect(resolvePostContext({ GITHUB_SHA: "envsha" }, undefined).headSha).toBe("envsha");
   });
 });
 
@@ -178,6 +187,50 @@ describe("upsertPrComment", () => {
   });
 });
 
+describe("upsertCheckRun", () => {
+  it("creates a completed check run with the receipt summary", async () => {
+    const { impl, calls } = fakeFetch([{ ok: true, json: async () => ({ id: 1 }) }]);
+    const result = await upsertCheckRun({
+      token: "tok",
+      apiUrl: "https://api.github.com",
+      repo: "o/r",
+      headSha: "abc123",
+      conclusion: "success",
+      title: "AgentReceipt: PASS",
+      summary: "<!-- agentreceipt -->\n# AgentReceipt",
+      fetchImpl: impl,
+    });
+    expect(result).toBe("created");
+    expect(calls[0].url).toBe("https://api.github.com/repos/o/r/check-runs");
+    expect(calls[0].init?.method).toBe("POST");
+    const body = JSON.parse(String(calls[0].init?.body));
+    expect(body).toMatchObject({
+      name: "AgentReceipt",
+      head_sha: "abc123",
+      status: "completed",
+      conclusion: "success",
+      output: { title: "AgentReceipt: PASS" },
+    });
+    expect(body.output.summary).toContain("# AgentReceipt");
+  });
+
+  it("rejects when the API fails", async () => {
+    const { impl } = fakeFetch([{ ok: false, status: 403, json: async () => ({}) }]);
+    await expect(
+      upsertCheckRun({
+        token: "tok",
+        apiUrl: "https://api.github.com",
+        repo: "o/r",
+        headSha: "abc123",
+        conclusion: "failure",
+        title: "AgentReceipt: FAIL",
+        summary: "x",
+        fetchImpl: impl,
+      }),
+    ).rejects.toThrow(/GitHub API 403/);
+  });
+});
+
 describe("runPost", () => {
   it("writes the step summary and returns the exit code", async () => {
     const dir = await tmpDir();
@@ -238,6 +291,41 @@ describe("runPost", () => {
     expect(await runPost({ receiptPath, exitCode: 0, token: "tok", repo: "o/r", eventName: "pull_request", apiUrl: "https://api.github.com" }, impl, io)).toBe(0);
     expect(await runPost({ receiptPath, exitCode: 0, token: "tok", repo: "o/r", prNumber: 7, eventName: "push", apiUrl: "https://api.github.com" }, impl, io)).toBe(0);
     expect(called).toBe(false);
+  });
+
+  it("creates a check run when --check is enabled", async () => {
+    const dir = await tmpDir();
+    const receiptPath = path.join(dir, "receipt.json");
+    await writeFile(receiptPath, sampleReceiptJson());
+    const { io, out } = makeIO();
+    const { impl, calls } = fakeFetch([
+      { ok: true, json: async () => [] },
+      { ok: true, json: async () => ({ id: 1 }) },
+      { ok: true, json: async () => ({ id: 2 }) },
+    ]);
+    const code = await runPost(
+      {
+        receiptPath,
+        exitCode: 1,
+        token: "tok",
+        repo: "o/r",
+        prNumber: 7,
+        headSha: "abc123",
+        eventName: "pull_request",
+        headRepo: "o/r",
+        apiUrl: "https://api.github.com",
+        check: true,
+      },
+      impl,
+      io,
+    );
+    expect(code).toBe(1);
+    expect(calls).toHaveLength(3);
+    expect(calls[2].url).toBe("https://api.github.com/repos/o/r/check-runs");
+    const body = JSON.parse(String(calls[2].init?.body));
+    expect(body.conclusion).toBe("failure");
+    expect(body.head_sha).toBe("abc123");
+    expect(out.join("")).toContain("created check run");
   });
 
   it("warns but still writes the summary when commenting fails", async () => {

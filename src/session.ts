@@ -16,12 +16,15 @@ interface TokenTotals {
 interface Accumulator {
   claude: boolean;
   dsh: boolean;
+  codex: boolean;
   generic: boolean;
   sessionId?: string;
   models: Map<string, number>;
   totals: TokenTotals;
   authoritativeCost?: number;
   authoritativeTotals?: TokenTotals;
+  codexTotalUsage?: TokenTotals;
+  codexLastSum?: TokenTotals;
   seenIds: Set<string>;
   toolCalls: number;
   commands: string[];
@@ -41,6 +44,7 @@ function emptyAccumulator(): Accumulator {
   return {
     claude: false,
     dsh: false,
+    codex: false,
     generic: false,
     models: new Map(),
     totals: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0 },
@@ -87,7 +91,9 @@ function extractCommand(args: unknown): string | undefined {
   }
   if (!isRecord(args)) return undefined;
   for (const key of ["command", "cmd", "script"]) {
-    if (typeof args[key] === "string") return args[key] as string;
+    const value = args[key];
+    if (typeof value === "string") return value;
+    if (Array.isArray(value) && value.every((part) => typeof part === "string")) return value.join(" ");
   }
   return undefined;
 }
@@ -203,6 +209,61 @@ function scanDshEvent(acc: Accumulator, entry: Record<string, unknown>): void {
   }
 }
 
+function codexTokens(usage: unknown): TokenTotals | undefined {
+  if (!isRecord(usage)) return undefined;
+  const input = num(usage.input_tokens ?? usage.inputTokens);
+  const output = num(usage.output_tokens ?? usage.outputTokens);
+  const cacheRead = num(usage.cached_input_tokens ?? usage.cache_read_input_tokens ?? usage.cacheReadInputTokens);
+  const reasoning = num(usage.reasoning_output_tokens ?? usage.reasoning_tokens);
+  if (input + output + cacheRead + reasoning === 0) return undefined;
+  return { input, output, cacheRead, cacheWrite: 0, reasoning };
+}
+
+function addTotals(target: TokenTotals, add: TokenTotals): void {
+  target.input += add.input;
+  target.output += add.output;
+  target.cacheRead += add.cacheRead;
+  target.cacheWrite += add.cacheWrite;
+  target.reasoning += add.reasoning;
+}
+
+const CODEX_ENTRY_TYPES = new Set(["session_meta", "turn_context", "event_msg", "response_item"]);
+
+function scanCodexEntry(acc: Accumulator, entry: Record<string, unknown>): void {
+  acc.codex = true;
+  touch(acc, entry.timestamp ?? entry.time);
+  const payload = isRecord(entry.payload) ? entry.payload : {};
+  if (entry.type === "session_meta") {
+    if (typeof payload.id === "string") acc.sessionId = payload.id;
+    return;
+  }
+  if (entry.type === "turn_context") {
+    bumpModel(acc, payload.model);
+    return;
+  }
+  if (entry.type === "event_msg" && payload.type === "token_count") {
+    const info = isRecord(payload.info) ? payload.info : {};
+    const total = codexTokens(info.total_token_usage);
+    if (total) {
+      acc.codexTotalUsage = total;
+    } else {
+      const last = codexTokens(info.last_token_usage);
+      if (last) {
+        acc.codexLastSum ??= { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0 };
+        addTotals(acc.codexLastSum, last);
+      }
+    }
+    return;
+  }
+  if (entry.type === "response_item" && (payload.type === "function_call" || payload.type === "custom_tool_call")) {
+    acc.toolCalls += 1;
+    const name = typeof payload.name === "string" ? payload.name.toLowerCase() : "";
+    if (SHELL_TOOL_NAMES.has(name) || name === "exec_command" || name === "shell_command" || name === "local_shell") {
+      addCommand(acc, extractCommand(payload.arguments ?? payload.input));
+    }
+  }
+}
+
 function scanGenericEntry(acc: Accumulator, entry: Record<string, unknown>): void {
   acc.generic = true;
   touch(acc, entry.timestamp ?? entry.time ?? entry.createdAt);
@@ -277,6 +338,8 @@ export function parseSessionText(text: string, opts: ParseSessionOptions = {}): 
       scanClaudeCostState(acc, entry);
     } else if (type === "session" || type === "assistant/message" || type === "tool/call" || type === "request/header" || type === "assistant/chunk") {
       scanDshEvent(acc, entry);
+    } else if (CODEX_ENTRY_TYPES.has(type) && isRecord(entry.payload)) {
+      scanCodexEntry(acc, entry);
     } else if (isRecord(entry.message) && Array.isArray(entry.message.content)) {
       // Claude Code user/tool-result entries; keep timestamps and session id only.
       acc.claude = true;
@@ -287,7 +350,7 @@ export function parseSessionText(text: string, opts: ParseSessionOptions = {}): 
     }
   }
 
-  const totals = acc.authoritativeTotals ?? acc.totals;
+  const totals = acc.authoritativeTotals ?? acc.codexTotalUsage ?? acc.codexLastSum ?? acc.totals;
   const totalTokens = totals.input + totals.output + totals.cacheRead + totals.cacheWrite;
   const model = [...acc.models.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
   const matched = resolvePricing(model, opts.pricing);
@@ -301,7 +364,7 @@ export function parseSessionText(text: string, opts: ParseSessionOptions = {}): 
     costSource = "pricing";
   }
 
-  const source = acc.dsh ? "dsh" : acc.claude ? "claude-code" : (opts.source ?? "generic");
+  const source = acc.dsh ? "dsh" : acc.codex ? "codex" : acc.claude ? "claude-code" : (opts.source ?? "generic");
   const summary: SessionSummary = {
     source,
     ...(opts.file ? { file: opts.file } : {}),
@@ -377,6 +440,27 @@ async function claudeSessionFiles(home: string): Promise<string[]> {
   return files;
 }
 
+async function walkSessionFiles(dir: string, depth: number, files: string[]): Promise<void> {
+  if (depth > 6) return;
+  let entries: Array<{ name: string; isDirectory(): boolean; isFile(): boolean }>;
+  try {
+    entries = await readdir(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) await walkSessionFiles(full, depth + 1, files);
+    else if (entry.isFile() && entry.name.endsWith(".jsonl")) files.push(full);
+  }
+}
+
+async function codexSessionFiles(home: string): Promise<string[]> {
+  const files: string[] = [];
+  await walkSessionFiles(path.join(home, ".codex", "sessions"), 0, files);
+  return files;
+}
+
 async function dshSessionFiles(home: string): Promise<string[]> {
   const root = path.join(home, ".dsh", "sessions");
   const files: string[] = [];
@@ -407,7 +491,39 @@ async function dshSessionFiles(home: string): Promise<string[]> {
   return files;
 }
 
+export interface SessionLogFile {
+  file: string;
+  mtimeMs: number;
+  source: "claude-code" | "dsh" | "codex";
+}
+
+export async function listSessionLogs(home: string = os.homedir()): Promise<SessionLogFile[]> {
+  const [claude, dsh, codex] = await Promise.all([
+    claudeSessionFiles(home),
+    dshSessionFiles(home),
+    codexSessionFiles(home),
+  ]);
+  const tagged: Array<{ file: string; source: SessionLogFile["source"] }> = [
+    ...claude.map((file) => ({ file, source: "claude-code" as const })),
+    ...dsh.map((file) => ({ file, source: "dsh" as const })),
+    ...codex.map((file) => ({ file, source: "codex" as const })),
+  ];
+  const withTimes = await Promise.all(
+    tagged.map(async (entry) => {
+      try {
+        const info = await stat(entry.file);
+        return { ...entry, mtimeMs: info.mtimeMs };
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return withTimes.filter((entry): entry is SessionLogFile => entry !== null).sort((a, b) => b.mtimeMs - a.mtimeMs);
+}
+
 export async function findLatestSessionLog(home: string = os.homedir()): Promise<string | null> {
+  const logs = await listSessionLogs(home);
+  if (logs.length > 0) return logs[0].file;
   const [claude, dsh] = await Promise.all([
     claudeSessionFiles(home).then(newestFile),
     dshSessionFiles(home).then(newestFile),
